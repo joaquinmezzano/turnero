@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -16,6 +17,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.turnero.app.R
 import com.turnero.app.domain.model.Cliente
+import kotlinx.coroutines.launch
 
 /**
  * Conecta [ClienteDetalleViewModel] con [ClienteDetalleScreen].
@@ -43,6 +45,8 @@ fun ClienteDetalleRoute(
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val alcance = rememberCoroutineScope()
+    val mensajeSinApp = stringResource(R.string.contacto_sin_app)
     // El error solo va al snackbar si hay ficha en pantalla. Con `cliente == null` el
     // error ya se pinta a pantalla completa, y un snackbar encima sería el mismo mensaje
     // dicho dos veces.
@@ -64,6 +68,7 @@ fun ClienteDetalleRoute(
         onEliminar = { dialogo = DialogoDetalle.Borrado },
         onCreateTurno = { uiState.cliente?.let { onCreateTurno(it.id) } },
         onAbrirTurno = onAbrirTurno,
+        onSinAppContacto = { alcance.launch { snackbarHostState.showSnackbar(mensajeSinApp) } },
         modifier = modifier,
     )
 

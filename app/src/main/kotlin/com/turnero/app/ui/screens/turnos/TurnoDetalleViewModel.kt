@@ -4,6 +4,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.turnero.app.core.datetime.ClockProvider
+import com.turnero.app.domain.contacto.ConfiguracionContacto
+import com.turnero.app.domain.contacto.DestinosContacto
+import com.turnero.app.domain.contacto.ObtenerPreferenciasContactoUseCase
 import com.turnero.app.domain.model.AccionTurno
 import com.turnero.app.domain.model.accionesDisponibles
 import com.turnero.app.R
@@ -15,6 +18,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -34,6 +38,7 @@ class TurnoDetalleViewModel @Inject constructor(
     private val obtenerTurnoConServicioPorId: ObtenerTurnoConServicioPorIdUseCase,
     private val obtenerClientes: ObtenerClientesUseCase,
     private val cambiarEstado: CambiarEstadoTurnoUseCase,
+    private val obtenerPreferenciasContacto: ObtenerPreferenciasContactoUseCase,
     private val clock: ClockProvider,
     estadoGuardado: SavedStateHandle,
 ) : ViewModel() {
@@ -80,12 +85,17 @@ class TurnoDetalleViewModel @Inject constructor(
                 }
                 val turno = conServicio.turno
                 val clientes = obtenerClientes().first()
-                val clienteNombre = clientes.find { c -> c.id == turno.clienteId }?.nombre.orEmpty()
+                val cliente = clientes.find { c -> c.id == turno.clienteId }
+                val contacto = leerContacto()
                 val acciones = accionesDisponibles(turno, clock.now())
                 _uiState.update {
                     it.copy(
                         turno = turno,
-                        clienteNombre = clienteNombre,
+                        clienteNombre = cliente?.nombre.orEmpty(),
+                        destinos = cliente
+                            ?.let { c -> DestinosContacto.de(c.telefono, c.email, contacto.prefijoPais) }
+                            ?: DestinosContacto.NINGUNO,
+                        plantilla = contacto.plantilla,
                         servicioNombre = conServicio.servicioNombre,
                         acciones = acciones,
                         cargando = false,
@@ -97,6 +107,12 @@ class TurnoDetalleViewModel @Inject constructor(
             }
         }
     }
+
+    /** Si las preferencias no se pueden leer se contacta igual, sin prefijo y con la plantilla por defecto. */
+    private suspend fun leerContacto(): ConfiguracionContacto =
+        obtenerPreferenciasContacto()
+            .catch { emit(ConfiguracionContacto(plantilla = null, prefijoPais = "")) }
+            .first()
 
     fun ejecutarAccion(accion: AccionTurno) {
         viewModelScope.launch {

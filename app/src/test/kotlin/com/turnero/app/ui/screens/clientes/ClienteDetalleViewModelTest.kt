@@ -3,6 +3,7 @@ package com.turnero.app.ui.screens.clientes
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.turnero.app.R
+import com.turnero.app.domain.contacto.ObtenerPreferenciasContactoUseCase
 import com.turnero.app.domain.model.EstadisticasCliente
 import com.turnero.app.domain.usecase.ActualizarClienteUseCase
 import com.turnero.app.domain.usecase.EliminarClienteUseCase
@@ -11,6 +12,7 @@ import com.turnero.app.domain.usecase.ObtenerEstadisticasClienteUseCase
 import com.turnero.app.domain.usecase.ObtenerTurnosDeClienteUseCase
 import com.turnero.app.testing.FakeClockProvider
 import com.turnero.app.testing.FakeClienteRepository
+import com.turnero.app.testing.FakePreferenciasContacto
 import com.turnero.app.testing.FakeTurnoRepository
 import com.turnero.app.testing.INSTANTE_BASE
 import com.turnero.app.testing.MainDispatcherRule
@@ -75,13 +77,46 @@ class ClienteDetalleViewModelTest {
     private lateinit var repositorio: FakeClienteRepository
     private lateinit var turnos: FakeTurnoRepository
     private lateinit var reloj: FakeClockProvider
+    private lateinit var contacto: FakePreferenciasContacto
 
     @BeforeEach
     fun crearFakes() {
         repositorio = FakeClienteRepository()
         turnos = FakeTurnoRepository()
         reloj = FakeClockProvider()
+        contacto = FakePreferenciasContacto()
     }
+
+    // ------------------------------------------------------------ contacto
+
+    @Test
+    fun `los destinos de contacto usan el prefijo de ajustes`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            contacto.guardarPrefijoPais("549")
+            repositorio.guardar(cliente(id = id, telefono = "11 4321-1234", email = null))
+
+            val viewModel = fichaDe()
+            advanceUntilIdle()
+
+            val destinos = viewModel.uiState.value.destinos
+            assertEquals("5491143211234", destinos.whatsapp)
+            assertEquals("1143211234", destinos.telefono)
+            assertNull(destinos.email)
+        }
+
+    @Test
+    fun `cambiar el prefijo en ajustes actualiza los destinos de la ficha abierta`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            repositorio.guardar(cliente(id = id, telefono = "11 4321-1234"))
+            val viewModel = fichaDe()
+            advanceUntilIdle()
+            assertEquals("1143211234", viewModel.uiState.value.destinos.whatsapp)
+
+            contacto.guardarPrefijoPais("549")
+            advanceUntilIdle()
+
+            assertEquals("5491143211234", viewModel.uiState.value.destinos.whatsapp)
+        }
 
     // ------------------------------------------------------------ estado inicial
 
@@ -371,6 +406,7 @@ class ClienteDetalleViewModelTest {
                 eliminarCliente = EliminarClienteUseCase(repositorio, reloj),
                 obtenerTurnosDeCliente = ObtenerTurnosDeClienteUseCase(turnos),
                 obtenerEstadisticasCliente = ObtenerEstadisticasClienteUseCase(turnos),
+                obtenerPreferenciasContacto = ObtenerPreferenciasContactoUseCase(contacto),
                 estadoGuardado = SavedStateHandle(emptyMap<String, Any?>()),
             )
         }
@@ -395,6 +431,7 @@ class ClienteDetalleViewModelTest {
         eliminarCliente = EliminarClienteUseCase(repositorio, reloj),
         obtenerTurnosDeCliente = ObtenerTurnosDeClienteUseCase(turnos),
         obtenerEstadisticasCliente = ObtenerEstadisticasClienteUseCase(turnos),
+        obtenerPreferenciasContacto = ObtenerPreferenciasContactoUseCase(contacto),
         estadoGuardado = estadoGuardadoDe(clienteId),
     )
 

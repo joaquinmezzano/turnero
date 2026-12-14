@@ -735,3 +735,29 @@ delgado (relee el turno y publica).
 
 **Disparador.** Infraestructura de UI Automator en CI.
 
+
+---
+
+## Slice 8 — Contacto
+
+### Normalización de teléfonos heurística
+
+**Qué.** `NumeroTelefono.paraWhatsApp` antepone el código de país configurado y quita los `0`
+iniciales. No conoce planes de numeración: en Argentina un celular guardado como
+`011 15 4321-1234` (con el `15` local) queda `54911154321…`, que WhatsApp rechaza.
+
+**Por qué se puede postergar.** El profesional ve el error en WhatsApp y corrige la ficha;
+guardar el número con `+` lo evita del todo. libphonenumber pesa ~1 MB.
+
+**Disparador.** Quejas de números que no abren, o la importación desde Contacts Provider
+(Fase 2), que trae formatos heterogéneos.
+
+---
+
+### `ContactIntents` sin test
+
+**Qué.** Los `Intent` se arman con `android.net.Uri`, que en tests JVM es un stub. No hay
+test que verifique el URI de `wa.me`, el `smsto:` ni los extras del email.
+
+**Disparador.** El próximo cambio en `ContactIntents`: agregar un test instrumentado que
+compare `intent.data` y los extras, o Robolectric si entra al proyecto.

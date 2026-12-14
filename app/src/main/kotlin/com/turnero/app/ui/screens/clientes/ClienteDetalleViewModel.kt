@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.turnero.app.R
+import com.turnero.app.domain.contacto.ConfiguracionContacto
+import com.turnero.app.domain.contacto.ObtenerPreferenciasContactoUseCase
 import com.turnero.app.domain.usecase.ActualizarClienteUseCase
 import com.turnero.app.domain.usecase.EliminarClienteUseCase
 import com.turnero.app.domain.usecase.ObtenerClientePorIdUseCase
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -30,6 +33,7 @@ class ClienteDetalleViewModel @Inject constructor(
     private val eliminarCliente: EliminarClienteUseCase,
     private val obtenerTurnosDeCliente: ObtenerTurnosDeClienteUseCase,
     private val obtenerEstadisticasCliente: ObtenerEstadisticasClienteUseCase,
+    private val obtenerPreferenciasContacto: ObtenerPreferenciasContactoUseCase,
     estadoGuardado: SavedStateHandle,
 ) : ViewModel() {
 
@@ -43,6 +47,13 @@ class ClienteDetalleViewModel @Inject constructor(
 
     init {
         cargar()
+        viewModelScope.launch {
+            // Si las preferencias no se pueden leer, se contacta sin prefijo: no es motivo
+            // para tapar la ficha con un error.
+            obtenerPreferenciasContacto()
+                .catch { emit(ConfiguracionContacto(plantilla = null, prefijoPais = "")) }
+                .collect { contacto -> _uiState.update { it.copy(prefijoPais = contacto.prefijoPais) } }
+        }
     }
 
     fun cargar() {

@@ -3,6 +3,10 @@ package com.turnero.app.ui.screens.ajustes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.turnero.app.R
+import com.turnero.app.domain.contacto.ErrorContacto
+import com.turnero.app.domain.contacto.GuardarPlantillaMensajeUseCase
+import com.turnero.app.domain.contacto.GuardarPrefijoPaisUseCase
+import com.turnero.app.domain.contacto.ObtenerPreferenciasContactoUseCase
 import com.turnero.app.domain.recordatorio.Anticipacion
 import com.turnero.app.domain.recordatorio.GuardarAnticipacionRecordatorioUseCase
 import com.turnero.app.domain.recordatorio.ObtenerAnticipacionRecordatorioUseCase
@@ -26,6 +30,9 @@ import javax.inject.Inject
 class AjustesViewModel @Inject constructor(
     private val obtenerAnticipacion: ObtenerAnticipacionRecordatorioUseCase,
     private val guardarAnticipacion: GuardarAnticipacionRecordatorioUseCase,
+    private val obtenerPreferenciasContacto: ObtenerPreferenciasContactoUseCase,
+    private val guardarPlantillaMensaje: GuardarPlantillaMensajeUseCase,
+    private val guardarPrefijoPais: GuardarPrefijoPaisUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AjustesUiState())
@@ -38,6 +45,69 @@ class AjustesViewModel @Inject constructor(
                 .collect { anticipacion ->
                     _uiState.update { it.copy(anticipacion = anticipacion, errorRes = null) }
                 }
+        }
+        viewModelScope.launch {
+            obtenerPreferenciasContacto()
+                .catch { _uiState.update { it.copy(errorContactoRes = R.string.ajustes_error_carga) } }
+                .collect { contacto ->
+                    _uiState.update {
+                        it.copy(plantillaGuardada = contacto.plantilla, prefijoPais = contacto.prefijoPais)
+                    }
+                }
+        }
+    }
+
+    fun editarPlantilla(texto: String) {
+        _uiState.update { it.copy(borradorPlantilla = texto, errorContactoRes = null) }
+    }
+
+    /** Guarda el borrador. Si no se tocó el campo no hay nada que guardar. */
+    fun guardarPlantilla() {
+        val borrador = _uiState.value.borradorPlantilla ?: return
+        persistirPlantilla(borrador)
+    }
+
+    /** Vuelve a la plantilla por defecto y descarta el borrador. */
+    fun restaurarPlantilla() {
+        persistirPlantilla(null)
+    }
+
+    private fun persistirPlantilla(plantilla: String?) {
+        viewModelScope.launch {
+            guardarPlantillaMensaje(plantilla)
+                .onSuccess {
+                    // Se refleja ya lo guardado para que el campo no parpadee con el valor
+                    // anterior hasta que DataStore re-emita.
+                    _uiState.update {
+                        it.copy(
+                            plantillaGuardada = plantilla?.trim()?.takeIf(String::isNotEmpty),
+                            borradorPlantilla = null,
+                            errorContactoRes = null,
+                        )
+                    }
+                }
+                .onFailure { error -> _uiState.update { it.copy(errorContactoRes = error.aErrorContactoRes()) } }
+        }
+    }
+
+    fun editarPrefijo(texto: String) {
+        _uiState.update { it.copy(borradorPrefijo = texto, errorContactoRes = null) }
+    }
+
+    fun guardarPrefijo() {
+        val borrador = _uiState.value.borradorPrefijo ?: return
+        viewModelScope.launch {
+            guardarPrefijoPais(borrador)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            prefijoPais = borrador.filter(Char::isDigit),
+                            borradorPrefijo = null,
+                            errorContactoRes = null,
+                        )
+                    }
+                }
+                .onFailure { error -> _uiState.update { it.copy(errorContactoRes = error.aErrorContactoRes()) } }
         }
     }
 
@@ -55,4 +125,10 @@ class AjustesViewModel @Inject constructor(
             it.copy(notificacionesPermitidas = notificaciones, alarmasExactasPermitidas = alarmasExactas)
         }
     }
+}
+
+private fun Throwable.aErrorContactoRes(): Int = when (this) {
+    is ErrorContacto.PlantillaDemasiadoLarga -> R.string.ajustes_error_plantilla_larga
+    is ErrorContacto.PrefijoInvalido -> R.string.ajustes_error_prefijo
+    else -> R.string.ajustes_error_guardar_contacto
 }

@@ -1,6 +1,7 @@
 package com.turnero.app.ui.screens.clientes
 
 import androidx.annotation.StringRes
+import com.turnero.app.domain.contacto.DestinosContacto
 import com.turnero.app.domain.model.Cliente
 import com.turnero.app.domain.model.EstadisticasCliente
 import com.turnero.app.domain.model.TurnoConServicio
@@ -15,4 +16,9 @@ data class ClienteDetalleUiState(
     val estadisticas: EstadisticasCliente? = null,
     val cargando: Boolean = true,
     @StringRes val errorRes: Int? = null,
-)
+    /** Prefijo internacional de Ajustes, para armar el número de WhatsApp. */
+    val prefijoPais: String = "",
+) {
+    val destinos: DestinosContacto
+        get() = cliente?.let { DestinosContacto.de(it.telefono, it.email, prefijoPais) } ?: DestinosContacto.NINGUNO
+}

@@ -3,6 +3,7 @@ package com.turnero.app.ui.screens.turnos
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.turnero.app.R
+import com.turnero.app.domain.contacto.ObtenerPreferenciasContactoUseCase
 import com.turnero.app.domain.model.AccionTurno
 import com.turnero.app.domain.model.EstadoTurno
 import com.turnero.app.domain.usecase.CambiarEstadoTurnoUseCase
@@ -10,6 +11,7 @@ import com.turnero.app.domain.usecase.ObtenerClientesUseCase
 import com.turnero.app.domain.usecase.ObtenerTurnoConServicioPorIdUseCase
 import com.turnero.app.testing.FakeClienteRepository
 import com.turnero.app.testing.FakeClockProvider
+import com.turnero.app.testing.FakePreferenciasContacto
 import com.turnero.app.testing.FakeTurnoRepository
 import com.turnero.app.testing.FakeZonaHorariaProvider
 import com.turnero.app.testing.MainDispatcherRule
@@ -47,6 +49,7 @@ class TurnoDetalleViewModelTest {
     private lateinit var clientes: FakeClienteRepository
     private lateinit var reloj: FakeClockProvider
     private lateinit var zona: FakeZonaHorariaProvider
+    private lateinit var contacto: FakePreferenciasContacto
 
     @BeforeEach
     fun crearFakes() {
@@ -54,6 +57,7 @@ class TurnoDetalleViewModelTest {
         clientes = FakeClienteRepository()
         reloj = FakeClockProvider()
         zona = FakeZonaHorariaProvider()
+        contacto = FakePreferenciasContacto()
     }
 
     private fun detalleDe(): TurnoDetalleViewModel {
@@ -62,6 +66,7 @@ class TurnoDetalleViewModelTest {
             obtenerTurnoConServicioPorId = ObtenerTurnoConServicioPorIdUseCase(turnos),
             obtenerClientes = ObtenerClientesUseCase(clientes),
             cambiarEstado = CambiarEstadoTurnoUseCase(turnos, reloj),
+            obtenerPreferenciasContacto = ObtenerPreferenciasContactoUseCase(contacto),
             clock = reloj,
             estadoGuardado = SavedStateHandle(
                 mapOf(descriptor.getElementName(0) to turnoId.toString()),
@@ -76,6 +81,49 @@ class TurnoDetalleViewModelTest {
         clientes.guardar(cliente(id = clienteId, nombre = "Pérez, Ana"))
         clientes.emitir(listOf(cliente(id = clienteId, nombre = "Pérez, Ana")))
     }
+
+    // ------------------------------------------------------------ contacto
+
+    @Test
+    fun `expone los destinos de contacto del cliente con el prefijo y la plantilla de ajustes`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            val anaId = UUID.randomUUID()
+            val corteId = UUID.randomUUID()
+            contacto.guardarPrefijoPais("549")
+            contacto.guardarPlantilla("Hola {cliente}")
+            turnos.proyectarServicio(servicioId = corteId, nombre = "Corte")
+            val ana = cliente(id = anaId, telefono = "011 4321-1234", email = "ana@example.com")
+            clientes.guardar(ana)
+            clientes.emitir(listOf(ana))
+            turnos.guardar(turno(id = turnoId, clienteId = anaId, servicioId = corteId, inicio = instanteDeTurno(hora = 10)))
+
+            val vm = detalleDe()
+            advanceUntilIdle()
+
+            val estado = vm.uiState.value
+            assertEquals("5491143211234", estado.destinos.whatsapp)
+            assertEquals("01143211234", estado.destinos.telefono)
+            assertEquals("ana@example.com", estado.destinos.email)
+            assertEquals("Hola {cliente}", estado.plantilla)
+        }
+
+    @Test
+    fun `un cliente sin telefono ni email no tiene destinos`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            val anaId = UUID.randomUUID()
+            val corteId = UUID.randomUUID()
+            turnos.proyectarServicio(servicioId = corteId, nombre = "Corte")
+            val ana = cliente(id = anaId, telefono = null, email = null)
+            clientes.guardar(ana)
+            clientes.emitir(listOf(ana))
+            turnos.guardar(turno(id = turnoId, clienteId = anaId, servicioId = corteId, inicio = instanteDeTurno(hora = 10)))
+
+            val vm = detalleDe()
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.destinos.vacio)
+            assertNull(vm.uiState.value.plantilla)
+        }
 
     // ------------------------------------------------------------ carga
 

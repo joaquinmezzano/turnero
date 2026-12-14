@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -37,11 +38,16 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.turnero.app.R
+import com.turnero.app.domain.contacto.DatosMensaje
+import com.turnero.app.domain.contacto.PlantillaMensaje
 import com.turnero.app.domain.model.AccionTurno
 import com.turnero.app.domain.model.EstadoTurno
 import com.turnero.app.domain.model.Turno
+import com.turnero.app.ui.components.AccionesContacto
+import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.UUID
 
 @Composable
@@ -53,6 +59,8 @@ fun TurnoDetalleRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val alcance = rememberCoroutineScope()
+    val mensajeSinApp = stringResource(R.string.contacto_sin_app)
     // Sin ficha no hay snackbar: el error ya se pinta a pantalla completa (turno liberado
     // o inexistente), y un snackbar encima sería el mismo mensaje dicho dos veces.
     val mensajeError = uiState.errorRes
@@ -70,6 +78,7 @@ fun TurnoDetalleRoute(
         onVolver = onVolver,
         onEditar = onEditar,
         onEjecutarAccion = { viewModel.ejecutarAccion(it) },
+        onSinAppContacto = { alcance.launch { snackbarHostState.showSnackbar(mensajeSinApp) } },
         modifier = modifier,
     )
 }
@@ -82,6 +91,7 @@ fun TurnoDetalleScreen(
     onVolver: () -> Unit,
     onEditar: (UUID) -> Unit,
     onEjecutarAccion: (AccionTurno) -> Unit,
+    onSinAppContacto: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val turno = uiState.turno
@@ -134,6 +144,7 @@ fun TurnoDetalleScreen(
                 uiState = uiState,
                 turno = turno,
                 onEjecutarAccion = onEjecutarAccion,
+                onSinAppContacto = onSinAppContacto,
                 contentPadding = padding,
             )
         }
@@ -145,9 +156,21 @@ private fun CuerpoDetalle(
     uiState: TurnoDetalleUiState,
     turno: Turno,
     onEjecutarAccion: (AccionTurno) -> Unit,
+    onSinAppContacto: () -> Unit,
     contentPadding: PaddingValues,
 ) {
     val local = turno.inicio.atZone(ZoneId.systemDefault())
+    val plantilla = uiState.plantilla ?: stringResource(R.string.contacto_plantilla_por_defecto)
+    val mensaje = PlantillaMensaje.completar(
+        plantilla,
+        DatosMensaje(
+            cliente = uiState.clienteNombre,
+            servicio = uiState.servicioNombre,
+            fecha = local.toLocalDate().format(FORMATO_FECHA_MENSAJE),
+            hora = local.toLocalTime().format(FORMATO_HORA),
+        ),
+    )
+    val asunto = stringResource(R.string.contacto_asunto_email, uiState.servicioNombre)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -167,6 +190,18 @@ private fun CuerpoDetalle(
             Text(text = stringResource(R.string.turnos_detalle_sin_notas))
         } else {
             Text(text = stringResource(R.string.turnos_detalle_notas, turno.notas))
+        }
+        if (!uiState.destinos.vacio) {
+            Text(
+                text = stringResource(R.string.turnos_detalle_contactar, uiState.clienteNombre),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            AccionesContacto(
+                destinos = uiState.destinos,
+                mensaje = mensaje,
+                asunto = asunto,
+                onSinApp = onSinAppContacto,
+            )
         }
         uiState.acciones.forEach { accion ->
             Button(onClick = { onEjecutarAccion(accion) }, modifier = Modifier.fillMaxWidth()) {
@@ -225,3 +260,6 @@ private fun EstadoTurno.aNombreEstado(): Int = when (this) {
 
 private val FORMATO_FECHA: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 private val FORMATO_HORA: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+/** En el mensaje al cliente la fecha va en palabras ("lunes 14 de diciembre"), en el idioma del teléfono. */
+private val FORMATO_FECHA_MENSAJE: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)
