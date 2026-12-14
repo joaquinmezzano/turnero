@@ -153,7 +153,7 @@ private fun CeldaDelMes(
         NivelOcupacion.LLENA -> colores.primary.copy(alpha = ALFA_LLENA).compositeOver(colores.surface)
     }
     val contenido = if (nivel == NivelOcupacion.LLENA) colores.onPrimary else colores.onSurface
-    val descripcion = descripcionDia(dia, horasVentana)
+    val descripcion = descripcionDia(dia, horasVentana, esHoy)
     val rotuloAccion = stringResource(R.string.turnos_resumen_abrir_dia)
     Box(
         modifier = modifier
@@ -217,5 +217,6 @@ private const val LIMITE_BAJA = 5
 private const val LIMITE_MEDIA = 10
 private const val ALFA_BAJA = 0.20f
 private const val ALFA_MEDIA = 0.45f
-private const val ALFA_LLENA = 0.75f
+// 0.85 y no 0.75: con `onPrimary` sobre el primario claro, 0.75 quedaba en ~4.0:1 (< 4.5:1).
+private const val ALFA_LLENA = 0.85f
 private const val ALFA_RELLENO = 0.38f

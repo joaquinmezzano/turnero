@@ -80,7 +80,7 @@ private fun FilaDiaSemana(
     titulo: String,
     onAbrirDia: (LocalDate) -> Unit,
 ) {
-    val descripcion = descripcionDia(dia, horasVentana)
+    val descripcion = descripcionDia(dia, horasVentana, esHoy)
     val rotuloAccion = stringResource(R.string.turnos_resumen_abrir_dia)
     Surface(
         color = if (esHoy) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
@@ -141,7 +141,7 @@ private fun cantidadDeTurnos(turnos: Int): String = if (turnos == 0) {
  * La ocupación se dice en palabras: en el mes el color del fondo no puede ser la única señal.
  */
 @Composable
-internal fun descripcionDia(dia: OcupacionDia, horasVentana: Int): String {
+internal fun descripcionDia(dia: OcupacionDia, horasVentana: Int, esHoy: Boolean): String {
     val locale = Locale.getDefault()
     val fecha = stringResource(
         R.string.turnos_resumen_fecha_desc,
@@ -155,7 +155,9 @@ internal fun descripcionDia(dia: OcupacionDia, horasVentana: Int): String {
         cantidadDeTurnos(dia.turnos),
         stringResource(R.string.turnos_resumen_horas_desc, dia.horasOcupadas, horasVentana),
     )
-    return if (dia.tieneBloqueo) stringResource(R.string.turnos_resumen_dia_desc_bloqueo, base) else base
+    val conBloqueo = if (dia.tieneBloqueo) stringResource(R.string.turnos_resumen_dia_desc_bloqueo, base) else base
+    // "Hoy" se marca con color y borde: TalkBack tiene que decirlo en palabras.
+    return if (esHoy) stringResource(R.string.turnos_resumen_dia_desc_hoy, conBloqueo) else conBloqueo
 }
 
 private fun fraccionOcupada(horas: Int, total: Int): Float =

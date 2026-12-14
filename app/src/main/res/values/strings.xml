@@ -163,6 +163,7 @@
          ocupación se dice en palabras, nunca solo con color. -->
     <string name="turnos_resumen_dia_desc">%1$s, %2$s, %3$s</string>
     <string name="turnos_resumen_dia_desc_bloqueo">%1$s, con bloqueo</string>
+    <string name="turnos_resumen_dia_desc_hoy">%1$s, hoy</string>
     <string name="turnos_resumen_abrir_dia">Abrir la agenda del día</string>
     <string name="bloqueo_dialogo_nuevo">Bloquear horario</string>
     <string name="bloqueo_dialogo_editar">Editar bloqueo</string>
