@@ -1,6 +1,6 @@
 # Slice 6 — Horarios de atención y huecos: diseño
 
-Estado: aprobado. Implementación pendiente.
+Estado: implementado (rama `slice-6`).
 Fecha: 2026-12-14.
 
 Reemplaza la ventana fija 08:00–22:00 (`VENTANA_POR_DEFECTO`) por un **horario de atención
@@ -155,3 +155,29 @@ donde corresponda y `contentDescription`/`onClickLabel` en los controles.
 | Una sola franja por día (sin turno cortado) | Un profesional que corta al mediodía todos los días |
 | Excepciones de horario por fecha (un sábado puntual abierto) | Se resuelven hoy con un bloqueo o abriendo y cerrando el día |
 | Cambiar el horario no avisa de los turnos que quedan fuera | Primer reporte de un turno "perdido" fuera de horario |
+
+---
+
+## 7. Decisiones de implementación
+
+Ambigüedades de la spec resueltas al implementar, con el criterio "lo más simple que respete
+AGENTS.md".
+
+| Tema | Decisión |
+|---|---|
+| Forma de `HorarioSemanal` | Guarda las **filas** (`Map<DayOfWeek, HorarioAtencion>`) y no solo las ventanas: la pantalla de horarios necesita las horas de un día cerrado para mostrarlas al reabrirlo. Expone `ventana(dia)` (la regla de §3) y `horario(dia)` (la fila, o `null`). Se arma con `HorarioSemanal.desde(filas)`, que ignora las filas con `deletedAt` |
+| Validación con el día cerrado | `GuardarHorarioAtencionUseCase` valida las horas **siempre**, también con `abierto = false`: se conservan para cuando se reabra el día |
+| Orden de los errores de horario | Minutos ≠ 0 → `FueraDeRango`; después `fin ≤ inicio` → `FinAntesDeInicio`; después fuera de 06:00–23:00 → `FueraDeRango` |
+| Upsert | `HorarioAtencionRepositoryImpl.guardar` busca la fila viva del día y la actualiza (conservando `id` y `createdAt`) o inserta, dentro de `withTransaction` |
+| Converter `LocalTime` | Minutos desde 00:00 como `Int`; los segundos se descartan (el horario es siempre en punto) |
+| `proximaHoraLibre` | El ViewModel no suscribe `ObtenerHuecosDisponiblesUseCase`: llama a la función pura de `domain` `huecosDisponibles(...)`, que es la que usa el use case, sobre los turnos y bloqueos que ya trae la agenda del día. Suscribir el use case abriría una segunda consulta de turnos y bloqueos para la misma pantalla. La regla es una sola |
+| Filas de la grilla | Rango **contiguo** `[min(ventana, horas de turnos), max(ventana, horas de turnos)]` (`rangoDeGrilla`, puro y testeado en JVM). Las filas intermedias fuera de la ventana también aparecen, marcadas fuera de horario. Solo los **turnos** extienden el rango; los bloqueos se recortan a él (unas vacaciones de varios días no vuelven el día de 24 filas) |
+| Día cerrado | Sin turnos: cartel "Cerrado" con "Editar horarios" y FAB deshabilitado. Con turnos: la grilla muestra sólo sus horas, todas fuera de horario |
+| Bloqueos en un día cerrado | Un día cerrado marca `tieneBloqueo` si algún bloqueo toca el día entero `[00:00, 24:00)`; uno abierto, si toca su ventana (como en el Slice 5) |
+| Umbrales del mes | `nivelOcupacion(horasOcupadas, horasDisponibles)`: baja ≤ 1/3, media ≤ 2/3, llena > 2/3. Con 15 horas reproduce exactamente los cortes 5/10 del Slice 5 |
+| Límite de parámetros de `TurnosViewModel` | Las tres escrituras de bloqueo se agrupan en `AccionesBloqueo` (`ui/screens/turnos`), inyectable con Hilt. No se suprime la regla de detekt |
+| `horasVentana` | Se eliminó de `TurnosUiState`: el denominador ahora es `OcupacionDia.horasDisponibles`, por día |
+| Editor de turno | `TurnoEditorUiState.horasDisponibles` se deriva del `HorarioSemanal` y la fecha. Con el día cerrado la lista queda vacía y el campo de hora lo dice como error de soporte; el guardado sigue rechazándose con `DiaCerrado` en el use case |
+| Diálogo de bloqueo | Sigue ofreciendo las horas fijas 08:00–23:00. Un bloqueo es independiente del horario (se puede bloquear un día cerrado) y el diálogo no se tocó en este slice |
+| Pantalla de horarios | Cada selector ofrece sólo horas válidas (inicio 06–22, cierre de inicio + 1 h a 23) y guarda al elegir. Si un guardado falla, la fila sigue mostrando lo que hay en la base y el error queda inline (`HorariosUiState.errores`), hasta el próximo guardado correcto de ese día. Tiene flecha de volver, además del back del sistema |
+| `FakeHorarioAtencionRepository` | `MutableStateFlow` y no `Channel` como los otros falsos: el horario es configuración y varios use cases lo observan a la vez en la misma pantalla. Sin filas se comporta como el horario por defecto, así que los tests previos al slice no cambiaron de expectativa |
