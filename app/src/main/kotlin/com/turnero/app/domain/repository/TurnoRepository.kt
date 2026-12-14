@@ -4,6 +4,7 @@ import com.turnero.app.domain.model.EstadoTurno
 import com.turnero.app.domain.model.EstadisticasCliente
 import com.turnero.app.domain.model.Turno
 import com.turnero.app.domain.model.TurnoConServicio
+import com.turnero.app.domain.recordatorio.TurnoParaRecordatorio
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 import java.util.UUID
@@ -52,6 +53,18 @@ interface TurnoRepository {
      * siempre presentes, en cero cuando no hay filas (ver `EstadisticasCliente.desde`).
      */
     fun observarEstadisticasDeCliente(clienteId: UUID): Flow<EstadisticasCliente>
+
+    /**
+     * Turnos vivos **en un estado a recordar** (`ESTADOS_A_RECORDAR`) cuyo `inicio` cae en `[desde, hasta)`, con
+     * los nombres de cliente y servicio, ordenados por hora. Alimenta los recordatorios.
+     */
+    fun observarParaRecordatorios(desde: Instant, hasta: Instant): Flow<List<TurnoParaRecordatorio>>
+
+    /**
+     * Turno no liberado con los nombres de cliente y servicio, **en cualquier estado**, o
+     * `null` si no existe / ya fue liberado. Decidir si todavía merece aviso es del dominio.
+     */
+    suspend fun obtenerParaRecordatorio(id: UUID): Result<TurnoParaRecordatorio?>
 
     /** Turno no liberado con ese id, o `null` si no existe / ya fue liberado. */
     suspend fun obtenerPorId(id: UUID): Result<Turno?>

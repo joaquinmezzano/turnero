@@ -6,6 +6,7 @@ import androidx.room.Query
 import com.turnero.app.data.local.entity.TurnoEntity
 import com.turnero.app.data.local.projection.ConteoEstado
 import com.turnero.app.data.local.projection.TurnoConServicioFila
+import com.turnero.app.data.local.projection.TurnoRecordatorioFila
 import com.turnero.app.data.local.projection.UltimaVisitaFila
 import com.turnero.app.domain.model.EstadoTurno
 import kotlinx.coroutines.flow.Flow
@@ -229,4 +230,39 @@ interface TurnoDao {
             "LIMIT 1",
     )
     fun observarUltimaVisita(clienteId: UUID): Flow<List<UltimaVisitaFila>>
+
+    /**
+     * Turnos vivos en uno de [estados] cuyo `inicio` cae en `[desde, hasta)`, con los nombres
+     * de cliente y servicio. Alimenta los recordatorios (Slice 7).
+     *
+     * **Misma excepcion deliberada que [observarDelDiaConServicio]**, extendida al cliente:
+     * no filtra `servicios.deletedAt` ni `clientes.deletedAt`. La baja de un cliente o de un
+     * servicio no toca sus turnos, y un turno vivo se tiene que recordar igual. Filtra
+     * `turnos.deletedAt IS NULL` siempre.
+     */
+    @Query(
+        "SELECT t.id AS id, t.inicio AS inicio, t.estado AS estado, " +
+            "c.nombre AS clienteNombre, s.nombre AS servicioNombre " +
+            "FROM turnos t " +
+            "INNER JOIN servicios s ON s.id = t.servicioId " +
+            "INNER JOIN clientes c ON c.id = t.clienteId " +
+            "WHERE t.deletedAt IS NULL AND t.estado IN (:estados) " +
+            "AND t.inicio >= :desde AND t.inicio < :hasta " +
+            "ORDER BY t.inicio ASC",
+    )
+    fun observarDesde(desde: Instant, hasta: Instant, estados: List<String>): Flow<List<TurnoRecordatorioFila>>
+
+    /**
+     * Un turno vivo con los nombres de cliente y servicio, en cualquier estado. Lo relee el
+     * receptor de la alarma. Misma excepcion que [observarDesde] sobre cliente y servicio.
+     */
+    @Query(
+        "SELECT t.id AS id, t.inicio AS inicio, t.estado AS estado, " +
+            "c.nombre AS clienteNombre, s.nombre AS servicioNombre " +
+            "FROM turnos t " +
+            "INNER JOIN servicios s ON s.id = t.servicioId " +
+            "INNER JOIN clientes c ON c.id = t.clienteId " +
+            "WHERE t.id = :id AND t.deletedAt IS NULL",
+    )
+    suspend fun obtenerParaRecordatorio(id: UUID): TurnoRecordatorioFila?
 }

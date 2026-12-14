@@ -52,3 +52,18 @@ data class TurnoConServicioFila(
     val servicioNombre: String,
     val servicioColor: Int?,
 )
+
+/**
+ * Fila de turno con los nombres de cliente y servicio, para los recordatorios.
+ *
+ * Los `JOIN` que la alimentan no filtran `clientes.deletedAt` ni `servicios.deletedAt`: un
+ * turno vivo se recuerda aunque su cliente o su servicio se hayan dado de baja (la baja de
+ * un cliente no toca sus turnos, ver `EliminarClienteUseCase`).
+ */
+data class TurnoRecordatorioFila(
+    val id: UUID,
+    val inicio: Instant,
+    val estado: EstadoTurno,
+    val clienteNombre: String,
+    val servicioNombre: String,
+)

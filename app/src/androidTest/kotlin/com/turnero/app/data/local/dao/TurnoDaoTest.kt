@@ -4,9 +4,11 @@ import android.database.sqlite.SQLiteConstraintException
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.turnero.app.domain.model.ESTADOS_QUE_BLOQUEAN
 import com.turnero.app.domain.model.EstadoTurno
+import com.turnero.app.domain.recordatorio.ESTADOS_A_RECORDAR
 import com.turnero.app.testing.COLOR_BASE
 import com.turnero.app.testing.INSTANTE_BASE
 import com.turnero.app.testing.InMemoryTurneroDatabaseRule
+import com.turnero.app.testing.entidadCliente
 import com.turnero.app.testing.entidadServicio
 import com.turnero.app.testing.entidadTurno
 import com.turnero.app.testing.finDelDia
@@ -655,6 +657,96 @@ class TurnoDaoTest {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    // ---------------------------------------------------------------- observarDesde
+
+    /** Los estados a recordar, como los pasa `TurnoRepositoryImpl`. */
+    private val nombresARecordar: List<String> = ESTADOS_A_RECORDAR.map { it.name }
+
+    /** Inserta cliente y servicio para que los `INNER JOIN` de recordatorios encuentren fila. */
+    private suspend fun clienteYServicio(): Pair<UUID, UUID> {
+        val cliente = entidadCliente(nombre = "Ana Pérez")
+        val servicio = entidadServicio(nombre = "Corte")
+        baseDeDatos.clienteDao.insertar(cliente)
+        servicios.insertar(servicio)
+        return cliente.id to servicio.id
+    }
+
+    @Test
+    fun observarDesdeDevuelveLosNombresDeClienteYServicio() = runTest {
+        val (clienteId, servicioId) = clienteYServicio()
+        val turno = entidadTurno(clienteId = clienteId, servicioId = servicioId, inicio = instanteDeTurno(10))
+        dao.insertar(turno)
+
+        val filas = dao.observarDesde(inicioDelDia(), finDelDia(), nombresARecordar).first()
+
+        assertEquals(1, filas.size)
+        assertEquals(turno.id, filas.single().id)
+        assertEquals("Ana Pérez", filas.single().clienteNombre)
+        assertEquals("Corte", filas.single().servicioNombre)
+    }
+
+    @Test
+    fun observarDesdeExcluyeLosTurnosBorrados() = runTest {
+        val (clienteId, servicioId) = clienteYServicio()
+        dao.insertar(
+            entidadTurno(
+                clienteId = clienteId,
+                servicioId = servicioId,
+                inicio = instanteDeTurno(10),
+                deletedAt = INSTANTE_BASE,
+            ),
+        )
+
+        assertTrue(dao.observarDesde(inicioDelDia(), finDelDia(), nombresARecordar).first().isEmpty())
+    }
+
+    @Test
+    fun observarDesdeFiltraPorEstado() = runTest {
+        val (clienteId, servicioId) = clienteYServicio()
+        EstadoTurno.entries.forEachIndexed { indice, estado ->
+            dao.insertar(
+                entidadTurno(
+                    clienteId = clienteId,
+                    servicioId = servicioId,
+                    inicio = instanteDeTurno(8 + indice),
+                    estado = estado,
+                ),
+            )
+        }
+
+        val estados = dao.observarDesde(inicioDelDia(), finDelDia(), nombresARecordar).first().map { it.estado }
+
+        assertEquals(listOf(EstadoTurno.PENDIENTE, EstadoTurno.CONFIRMADO), estados)
+    }
+
+    @Test
+    fun observarDesdeEsSemiabiertoYOrdenaPorHora() = runTest {
+        val (clienteId, servicioId) = clienteYServicio()
+        listOf(instanteDeTurno(15), instanteDeTurno(9), inicioDelDia(), finDelDia(), instanteDeTurno(23, dia = 15))
+            .forEach { inicio -> dao.insertar(entidadTurno(clienteId = clienteId, servicioId = servicioId, inicio = inicio)) }
+
+        val inicios = dao.observarDesde(inicioDelDia(), finDelDia(), nombresARecordar).first().map { it.inicio }
+
+        assertEquals(listOf(inicioDelDia(), instanteDeTurno(9), instanteDeTurno(15)), inicios)
+    }
+
+    @Test
+    fun obtenerParaRecordatorioDevuelveCualquierEstadoPeroNoLosBorrados() = runTest {
+        val (clienteId, servicioId) = clienteYServicio()
+        val cancelado = entidadTurno(clienteId = clienteId, servicioId = servicioId, estado = EstadoTurno.CANCELADO)
+        val borrado = entidadTurno(
+            clienteId = clienteId,
+            servicioId = servicioId,
+            inicio = instanteDeTurno(12),
+            deletedAt = INSTANTE_BASE,
+        )
+        dao.insertar(cancelado)
+        dao.insertar(borrado)
+
+        assertEquals(EstadoTurno.CANCELADO, dao.obtenerParaRecordatorio(cancelado.id)?.estado)
+        assertNull(dao.obtenerParaRecordatorio(borrado.id))
+    }
 
     /**
      * Cuenta **todas** las filas de `turnos`, incluidas las borradas.
