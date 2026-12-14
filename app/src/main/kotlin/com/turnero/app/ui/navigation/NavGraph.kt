@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -14,11 +15,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.turnero.app.ui.screens.ajustes.AjustesRoute
 import com.turnero.app.ui.screens.clientes.ClienteDetalleRoute
 import com.turnero.app.ui.screens.clientes.ClientesRoute
 import com.turnero.app.ui.screens.horarios.HorariosRoute
 import com.turnero.app.ui.screens.servicios.ServiciosRoute
 import com.turnero.app.ui.screens.turnos.TurnosRoute
+import java.util.UUID
 
 /**
  * Grafo de navegación de la app.
@@ -31,9 +34,17 @@ import com.turnero.app.ui.screens.turnos.TurnosRoute
  * todas las pantallas declaran `contentWindowInsets = WindowInsets(0, 0, 0, 0)`: si además
  * tomaran los insets del sistema, cada uno se contaría dos veces y el contenido quedaría
  * debajo de la barra de estado. Ver el KDoc de `ClientesScreen`.
+ *
+ * [turnoDesdeNotificacion] es el turno que pidió abrir un recordatorio (Slice 7): se navega
+ * a su detalle encima de la agenda y se avisa con [onTurnoDesdeNotificacionAbierto] para que
+ * `MainActivity` no lo vuelva a abrir.
  */
 @Composable
-fun TurneroNavGraph(navController: NavHostController = rememberNavController()) {
+fun TurneroNavGraph(
+    navController: NavHostController = rememberNavController(),
+    turnoDesdeNotificacion: UUID? = null,
+    onTurnoDesdeNotificacionAbierto: () -> Unit = {},
+) {
     val entradaActual by navController.currentBackStackEntryAsState()
     val destinoActual = entradaActual?.destination
     val seleccionado = remember(destinoActual) {
@@ -63,6 +74,7 @@ fun TurneroNavGraph(navController: NavHostController = rememberNavController()) 
             TurnosRoute(
                 onAbrirServicios = { navController.navigate(Servicios) },
                 onAbrirHorarios = { navController.navigate(Horarios) },
+                onAbrirAjustes = { navController.navigate(Ajustes) },
                 onAbrirTurnoDetalle = { turnoId -> navController.navigate(TurnoDetalle(turnoId)) },
                 onCrearTurno = { fecha, hora -> navController.navigate(TurnoEditor(fecha, hora)) },
             )
@@ -93,6 +105,9 @@ fun TurneroNavGraph(navController: NavHostController = rememberNavController()) 
         composable<Horarios> {
             HorariosRoute(onVolver = { navController.popBackStack() })
         }
+        composable<Ajustes> {
+            AjustesRoute(onVolver = { navController.popBackStack() })
+        }
         composable<TurnoDetalle> {
             com.turnero.app.ui.screens.turnos.TurnoDetalleRoute(
                 onVolver = { navController.popBackStack() },
@@ -107,6 +122,13 @@ fun TurneroNavGraph(navController: NavHostController = rememberNavController()) 
                 onGuardado = { navController.popBackStack() },
             )
         }
+        }
+        // Va después del `NavHost` y en la misma composición: el grafo ya está asignado
+        // cuando corre el efecto, y `navigate` no falla por "graph has not been set".
+        LaunchedEffect(turnoDesdeNotificacion) {
+            val turnoId = turnoDesdeNotificacion ?: return@LaunchedEffect
+            navController.navigate(TurnoDetalle(turnoId)) { launchSingleTop = true }
+            onTurnoDesdeNotificacionAbierto()
         }
     }
 }

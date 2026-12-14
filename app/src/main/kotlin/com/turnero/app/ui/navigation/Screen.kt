@@ -84,3 +84,7 @@ data object Servicios : Screen
 /** Horarios de atención por día de semana. Se accede desde el overflow del top bar de Turnos. */
 @Serializable
 data object Horarios : Screen
+
+/** Ajustes de la app (por ahora, recordatorios). Se accede desde el overflow del top bar de Turnos. */
+@Serializable
+data object Ajustes : Screen
