@@ -1,5 +1,6 @@
 package com.turnero.app.domain.repository
 
+import com.turnero.app.domain.busqueda.TurnoEncontrado
 import com.turnero.app.domain.model.EstadoTurno
 import com.turnero.app.domain.model.EstadisticasCliente
 import com.turnero.app.domain.model.Turno
@@ -45,6 +46,20 @@ interface TurnoRepository {
      * catalogo.
      */
     fun observarDeCliente(clienteId: UUID): Flow<List<TurnoConServicio>>
+
+    /**
+     * Turnos vivos para la búsqueda, **en orden cronológico ascendente**, con los nombres de
+     * cliente y servicio. `inicio` en `[desde, hasta)`; un límite `null` no restringe.
+     *
+     * @param servicioId `null` = cualquier servicio.
+     * @param estados no vacío: "cualquier estado" lo resuelve el use case pasando todos.
+     */
+    fun observarBusqueda(
+        desde: Instant?,
+        hasta: Instant?,
+        servicioId: UUID?,
+        estados: Set<EstadoTurno>,
+    ): Flow<List<TurnoEncontrado>>
 
     /**
      * Estadisticas del cliente, recalculadas en cada cambio de la tabla.

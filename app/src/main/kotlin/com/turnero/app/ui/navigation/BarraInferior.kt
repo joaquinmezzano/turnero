@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -40,12 +41,13 @@ data class DestinoPrincipal(
 /**
  * Los destinos de la barra inferior.
  *
- * **Dos ítems: Turnos y Clientes.** `Servicios` deja de estar en la barra y pasa al
+ * **Tres ítems: Turnos, Clientes y Buscar.** `Servicios`, `Horarios` y `Ajustes` viven en el
  * overflow del top bar de Turnos.
  */
 val DESTINOS_PRINCIPALES: List<DestinoPrincipal> = listOf(
     DestinoPrincipal(Turnos, Turnos::class, R.string.nav_turnos, Icons.Filled.DateRange),
     DestinoPrincipal(Clientes, Clientes::class, R.string.nav_clientes, Icons.Filled.Groups),
+    DestinoPrincipal(Busqueda, Busqueda::class, R.string.nav_buscar, Icons.Filled.Search),
 )
 
 /**

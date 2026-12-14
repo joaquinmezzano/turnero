@@ -658,6 +658,91 @@ class TurnoDaoTest {
 
     // ---------------------------------------------------------------- helpers
 
+    // ---------------------------------------------------------------- observarBusqueda
+
+    private val todosLosEstados: List<String> = EstadoTurno.entries.map { it.name }
+
+    @Test
+    fun observarBusquedaSinLimitesDevuelveTodoEnOrdenConNombres() = runTest {
+        val (clienteId, servicioId) = clienteYServicio()
+        val tarde = entidadTurno(clienteId = clienteId, servicioId = servicioId, inicio = instanteDeTurno(15))
+        val temprano = entidadTurno(clienteId = clienteId, servicioId = servicioId, inicio = instanteDeTurno(9, dia = 10))
+        dao.insertar(tarde)
+        dao.insertar(temprano)
+
+        val filas = dao.observarBusqueda(null, null, null, todosLosEstados).first()
+
+        assertEquals(listOf(temprano.id, tarde.id), filas.map { it.id })
+        assertEquals("Ana Pérez", filas.first().clienteNombre)
+        assertEquals("Corte", filas.first().servicioNombre)
+    }
+
+    @Test
+    fun observarBusquedaExcluyeLosTurnosBorrados() = runTest {
+        val (clienteId, servicioId) = clienteYServicio()
+        dao.insertar(
+            entidadTurno(clienteId = clienteId, servicioId = servicioId, inicio = instanteDeTurno(10), deletedAt = INSTANTE_BASE),
+        )
+
+        assertTrue(dao.observarBusqueda(null, null, null, todosLosEstados).first().isEmpty())
+    }
+
+    @Test
+    fun observarBusquedaRespetaElRangoSemiabiertoYLosLimitesNulos() = runTest {
+        val (clienteId, servicioId) = clienteYServicio()
+        val enDesde = entidadTurno(clienteId = clienteId, servicioId = servicioId, inicio = instanteDeTurno(10))
+        val enHasta = entidadTurno(clienteId = clienteId, servicioId = servicioId, inicio = instanteDeTurno(12))
+        dao.insertar(enDesde)
+        dao.insertar(enHasta)
+
+        val acotada = dao.observarBusqueda(instanteDeTurno(10), instanteDeTurno(12), null, todosLosEstados).first()
+        val soloDesde = dao.observarBusqueda(instanteDeTurno(11), null, null, todosLosEstados).first()
+        val soloHasta = dao.observarBusqueda(null, instanteDeTurno(11), null, todosLosEstados).first()
+
+        assertEquals(listOf(enDesde.id), acotada.map { it.id })
+        assertEquals(listOf(enHasta.id), soloDesde.map { it.id })
+        assertEquals(listOf(enDesde.id), soloHasta.map { it.id })
+    }
+
+    @Test
+    fun observarBusquedaFiltraPorServicioYEstado() = runTest {
+        val (clienteId, servicioId) = clienteYServicio()
+        val otroServicio = entidadServicio(nombre = "Color")
+        servicios.insertar(otroServicio)
+        val buscado = entidadTurno(
+            clienteId = clienteId,
+            servicioId = servicioId,
+            inicio = instanteDeTurno(10),
+            estado = EstadoTurno.CONFIRMADO,
+        )
+        dao.insertar(buscado)
+        dao.insertar(
+            entidadTurno(clienteId = clienteId, servicioId = servicioId, inicio = instanteDeTurno(11), estado = EstadoTurno.CANCELADO),
+        )
+        dao.insertar(
+            entidadTurno(clienteId = clienteId, servicioId = otroServicio.id, inicio = instanteDeTurno(12), estado = EstadoTurno.CONFIRMADO),
+        )
+
+        val filas = dao.observarBusqueda(null, null, servicioId, listOf(EstadoTurno.CONFIRMADO.name)).first()
+
+        assertEquals(listOf(buscado.id), filas.map { it.id })
+    }
+
+    @Test
+    fun observarBusquedaIncluyeTurnosDeClientesYServiciosDadosDeBaja() = runTest {
+        // Excepción deliberada: el turno es un hecho aunque su cliente o su servicio ya no estén.
+        val cliente = entidadCliente(nombre = "Baja, Beto", deletedAt = INSTANTE_BASE)
+        val servicio = entidadServicio(nombre = "Viejo", deletedAt = INSTANTE_BASE)
+        baseDeDatos.clienteDao.insertar(cliente)
+        servicios.insertar(servicio)
+        dao.insertar(entidadTurno(clienteId = cliente.id, servicioId = servicio.id, inicio = instanteDeTurno(10)))
+
+        val fila = dao.observarBusqueda(null, null, null, todosLosEstados).first().single()
+
+        assertEquals("Baja, Beto", fila.clienteNombre)
+        assertEquals("Viejo", fila.servicioNombre)
+    }
+
     // ---------------------------------------------------------------- observarDesde
 
     /** Los estados a recordar, como los pasa `TurnoRepositoryImpl`. */

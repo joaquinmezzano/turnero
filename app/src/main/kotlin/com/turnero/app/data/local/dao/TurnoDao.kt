@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import com.turnero.app.data.local.entity.TurnoEntity
 import com.turnero.app.data.local.projection.ConteoEstado
+import com.turnero.app.data.local.projection.TurnoBusquedaFila
 import com.turnero.app.data.local.projection.TurnoConServicioFila
 import com.turnero.app.data.local.projection.TurnoRecordatorioFila
 import com.turnero.app.data.local.projection.UltimaVisitaFila
@@ -265,4 +266,32 @@ interface TurnoDao {
             "WHERE t.id = :id AND t.deletedAt IS NULL",
     )
     suspend fun obtenerParaRecordatorio(id: UUID): TurnoRecordatorioFila?
+
+    /**
+     * Búsqueda de turnos (Slice 9), en orden cronológico ascendente.
+     *
+     * Filtra `turnos.deletedAt IS NULL` siempre. **No** filtra `clientes.deletedAt` ni
+     * `servicios.deletedAt`: un turno de un cliente o un servicio dado de baja sigue siendo un
+     * hecho y tiene que poder encontrarse (misma excepción que [observarDelDiaConServicio]).
+     *
+     * Los límites nulos no restringen; el rango es semiabierto `[desde, hasta)`. El texto del
+     * nombre no se filtra acá: `LIKE` no ignora acentos y eso lo resuelve el dominio.
+     */
+    @Query(
+        "SELECT t.*, c.nombre AS clienteNombre, s.nombre AS servicioNombre, s.color AS servicioColor " +
+            "FROM turnos t " +
+            "INNER JOIN servicios s ON s.id = t.servicioId " +
+            "INNER JOIN clientes c ON c.id = t.clienteId " +
+            "WHERE t.deletedAt IS NULL AND t.estado IN (:estados) " +
+            "AND (:desde IS NULL OR t.inicio >= :desde) " +
+            "AND (:hasta IS NULL OR t.inicio < :hasta) " +
+            "AND (:servicioId IS NULL OR t.servicioId = :servicioId) " +
+            "ORDER BY t.inicio ASC, t.createdAt ASC",
+    )
+    fun observarBusqueda(
+        desde: Instant?,
+        hasta: Instant?,
+        servicioId: UUID?,
+        estados: List<String>,
+    ): Flow<List<TurnoBusquedaFila>>
 }

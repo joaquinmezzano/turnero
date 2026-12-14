@@ -7,6 +7,7 @@ import com.turnero.app.data.local.dao.BloqueoDao
 import com.turnero.app.data.local.dao.TurnoDao
 import com.turnero.app.data.mapper.toDomain
 import com.turnero.app.data.mapper.toEntity
+import com.turnero.app.domain.busqueda.TurnoEncontrado
 import com.turnero.app.domain.model.ErrorTurno
 import com.turnero.app.domain.model.EstadoTurno
 import com.turnero.app.domain.model.EstadisticasCliente
@@ -69,6 +70,15 @@ class TurnoRepositoryImpl @Inject constructor(
                 ultimaVisita = ultimaVisita.firstOrNull()?.toDomain(),
             )
         }
+
+    override fun observarBusqueda(
+        desde: Instant?,
+        hasta: Instant?,
+        servicioId: UUID?,
+        estados: Set<EstadoTurno>,
+    ): Flow<List<TurnoEncontrado>> =
+        dao.observarBusqueda(desde, hasta, servicioId, estados.map { it.name })
+            .map { filas -> filas.map { it.toDomain() } }
 
     override fun observarParaRecordatorios(desde: Instant, hasta: Instant): Flow<List<TurnoParaRecordatorio>> =
         dao.observarDesde(desde, hasta, NOMBRES_DE_LOS_ESTADOS_A_RECORDAR)

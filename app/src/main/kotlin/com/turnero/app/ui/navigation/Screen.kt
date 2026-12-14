@@ -28,6 +28,10 @@ data object Turnos : Screen
 @Serializable
 data object Clientes : Screen
 
+/** Búsqueda de turnos con filtros (Slice 9). Destino de primer nivel. */
+@Serializable
+data object Busqueda : Screen
+
 /**
  * Ficha de un cliente.
  *
@@ -85,6 +89,6 @@ data object Servicios : Screen
 @Serializable
 data object Horarios : Screen
 
-/** Ajustes de la app (por ahora, recordatorios). Se accede desde el overflow del top bar de Turnos. */
+/** Ajustes de la app (recordatorios y mensajes al cliente). Se accede desde el overflow del top bar de Turnos. */
 @Serializable
 data object Ajustes : Screen
