@@ -33,13 +33,13 @@ interface TurnoRepository {
      * que dia es "hoy" ni que zona usa el telefono. Quien convierte una fecha local en un
      * rango es el use case, con la zona inyectada.
      */
-    fun observarDelDia(desde: Instant, hasta: Instant): Flow<List<TurnoConServicio>>
+    fun observarEnRango(desde: Instant, hasta: Instant): Flow<List<TurnoConServicio>>
 
     /**
      * Turnos vivos del cliente, del mas reciente al mas antiguo, **con el nombre y el color
      * de su servicio**.
      *
-     * Mismo motivo que [observarDelDia] para devolver [TurnoConServicio]: el historial
+     * Mismo motivo que [observarEnRango] para devolver [TurnoConServicio]: el historial
      * tiene que seguir mostrando "Corte de pelo" aunque el servicio ya no este en el
      * catalogo.
      */
@@ -61,7 +61,7 @@ interface TurnoRepository {
      * existe / ya fue liberado.
      *
      * La ficha del turno lo usa para mostrar el servicio aunque haya sido dado de baja:
-     * mismo motivo que [observarDelDia].
+     * mismo motivo que [observarEnRango].
      */
     suspend fun obtenerPorIdConServicio(id: UUID): Result<TurnoConServicio?>
 

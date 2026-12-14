@@ -274,7 +274,7 @@ class BloqueoRepositoryImplTest {
         repositorio.eliminar(existente.id, INSTANTE_BASE.plusSeconds(60)).getOrThrow()
 
         assertNull(repositorio.obtenerPorId(existente.id).getOrNull())
-        val delDia = repositorio.observarDelDia(
+        val delDia = repositorio.observarEnRango(
             desde = instanteDeTurno(0),
             hasta = instanteDeTurno(0, dia = 17),
         ).first()

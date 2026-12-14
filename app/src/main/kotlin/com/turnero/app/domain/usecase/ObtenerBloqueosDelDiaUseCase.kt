@@ -25,6 +25,6 @@ class ObtenerBloqueosDelDiaUseCase @Inject constructor(
         val zona = zonaHoraria.zona()
         val desde: Instant = fecha.atStartOfDay(zona).toInstant()
         val hasta: Instant = fecha.plusDays(1).atStartOfDay(zona).toInstant()
-        return bloqueos.observarDelDia(desde, hasta)
+        return bloqueos.observarEnRango(desde, hasta)
     }
 }

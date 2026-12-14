@@ -59,6 +59,9 @@ class FakeTurnoRepository : TurnoRepository {
     /** Nombres de los metodos llamados, en orden de invocacion. */
     val llamadas = mutableListOf<String>()
 
+    /** Rangos `[desde, hasta)` con los que se pidio `observarEnRango`, en orden. */
+    val rangos = mutableListOf<Pair<Instant, Instant>>()
+
     /** Fallos forzados, uno por operacion. `null` = la operacion funciona. */
     var falloObtenerPorId: Throwable? = null
     var falloCrear: Throwable? = null
@@ -133,13 +136,15 @@ class FakeTurnoRepository : TurnoRepository {
         consultaDelDia = nuevoCanalDelDia()
     }
 
-    override fun observarDelDia(desde: Instant, hasta: Instant): Flow<List<TurnoConServicio>> =
-        consultaDelDia.receiveAsFlow()
+    override fun observarEnRango(desde: Instant, hasta: Instant): Flow<List<TurnoConServicio>> {
+        rangos += desde to hasta
+        return consultaDelDia.receiveAsFlow()
             .map { filas ->
                 filas.filter { it.turno.inicio >= desde && it.turno.inicio < hasta }
             }
             .onStart { empezar() }
             .onCompletion { coleccionesActivas-- }
+    }
 
     override fun observarDeCliente(clienteId: UUID): Flow<List<TurnoConServicio>> =
         consultaDeCliente.receiveAsFlow()

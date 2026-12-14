@@ -25,7 +25,7 @@ interface BloqueoRepository {
      * `seSolapan`. Devuelve los que arrancaron antes de `desde` o terminan despues de `hasta`
      * porque un bloqueo multi-dia tiene que verse en todos los dias que cubre.
      */
-    fun observarDelDia(desde: Instant, hasta: Instant): Flow<List<Bloqueo>>
+    fun observarEnRango(desde: Instant, hasta: Instant): Flow<List<Bloqueo>>
 
     /** Bloqueo no liberado con ese id, o `null` si no existe / ya fue liberado. */
     suspend fun obtenerPorId(id: UUID): Result<Bloqueo?>
