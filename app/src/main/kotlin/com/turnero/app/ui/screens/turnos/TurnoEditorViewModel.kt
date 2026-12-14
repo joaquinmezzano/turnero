@@ -91,7 +91,13 @@ class TurnoEditorViewModel @Inject constructor(
         }
         viewModelScope.launch {
             obtenerHorarioSemanal().collect { horario ->
-                _uiState.update { it.copy(horario = horario) }
+                // En un alta la hora por defecto (08:00) puede no existir en el horario del
+                // día: se lleva a la primera disponible. En una edición se respeta la hora
+                // guardada aunque haya quedado fuera de horario (el turno no se invalida).
+                _uiState.update { estado ->
+                    val conHorario = estado.copy(horario = horario)
+                    if (estado.turnoId == null) conHorario.conHoraDisponible() else conHorario
+                }
             }
         }
     }
@@ -131,7 +137,17 @@ class TurnoEditorViewModel @Inject constructor(
     }
 
     fun cambiarFecha(fecha: LocalDate) {
-        _uiState.update { it.copy(fecha = fecha) }
+        _uiState.update { it.copy(fecha = fecha).conHoraDisponible() }
+    }
+
+    /**
+     * Si la hora elegida no está entre las horas del día, la lleva a la primera disponible.
+     * Sin esto, el campo mostraría una hora que no figura en la lista y guardar fallaría con
+     * `FueraDeVentana`. Día cerrado (lista vacía): se deja igual y el use case responde.
+     */
+    private fun TurnoEditorUiState.conHoraDisponible(): TurnoEditorUiState {
+        val horas = horasDisponibles
+        return if (horas.isEmpty() || hora in horas) this else copy(hora = horas.first())
     }
 
     /** Cambia la hora a una de las horas de la ventana del día ([TurnoEditorUiState.horasDisponibles]). */

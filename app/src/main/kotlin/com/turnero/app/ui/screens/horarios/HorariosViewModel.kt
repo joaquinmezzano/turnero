@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.DayOfWeek
 import java.time.LocalTime
 import javax.inject.Inject
@@ -34,6 +36,8 @@ class HorariosViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(HorariosUiState())
     val uiState: StateFlow<HorariosUiState> = _uiState.asStateFlow()
+
+    private val escrituras = Mutex()
 
     private var lectura: Job? = null
 
@@ -64,22 +68,42 @@ class HorariosViewModel @Inject constructor(
 
     fun cambiarAbierto(dia: DayOfWeek, abierto: Boolean) = guardar(dia) { it.copy(abierto = abierto) }
 
-    fun cambiarInicio(dia: DayOfWeek, hora: LocalTime) = guardar(dia) { it.copy(horaInicio = hora) }
+    /**
+     * Si la apertura nueva no deja al menos una hora antes del cierre, el cierre se corre a
+     * `apertura + 1h`: elegir "abre 14" en un día de 9 a 12 es "abrir a las 14", no un error.
+     */
+    fun cambiarInicio(dia: DayOfWeek, hora: LocalTime) = guardar(dia) {
+        if (hora.isBefore(it.horaFin)) it.copy(horaInicio = hora) else it.copy(horaInicio = hora, horaFin = hora.plusHours(1))
+    }
 
     fun cambiarFin(dia: DayOfWeek, hora: LocalTime) = guardar(dia) { it.copy(horaFin = hora) }
 
+    /**
+     * Aplica el cambio de forma optimista y serializa las escrituras.
+     *
+     * Sin el estado optimista, dos cambios seguidos del mismo día antes de que Room re-emita
+     * partirían de la misma base y el segundo pisaría al primero. El `Mutex` además ordena
+     * los resultados: un error viejo nunca pisa el éxito de un guardado posterior. Si la
+     * escritura falla, la fila vuelve a lo que había, salvo que otro cambio ya la reemplazó.
+     */
     private fun guardar(dia: DayOfWeek, cambio: (HorarioDiaUi) -> HorarioDiaUi) {
         val actual = _uiState.value.dias.firstOrNull { it.dia == dia } ?: return
         val nuevo = cambio(actual)
+        _uiState.update { estado -> estado.copy(dias = estado.dias.map { if (it.dia == dia) nuevo else it }) }
         viewModelScope.launch {
-            val resultado = guardarHorario(nuevo.dia, nuevo.abierto, nuevo.horaInicio, nuevo.horaFin)
-            _uiState.update { estado ->
-                estado.copy(
-                    errores = resultado.fold(
-                        onSuccess = { estado.errores - dia },
-                        onFailure = { estado.errores + (dia to it.aErrorResHorario()) },
-                    ),
-                )
+            escrituras.withLock {
+                val resultado = guardarHorario(nuevo.dia, nuevo.abierto, nuevo.horaInicio, nuevo.horaFin)
+                _uiState.update { estado ->
+                    resultado.fold(
+                        onSuccess = { estado.copy(errores = estado.errores - dia) },
+                        onFailure = { error ->
+                            estado.copy(
+                                errores = estado.errores + (dia to error.aErrorResHorario()),
+                                dias = estado.dias.map { if (it === nuevo) actual else it },
+                            )
+                        },
+                    )
+                }
             }
         }
     }
