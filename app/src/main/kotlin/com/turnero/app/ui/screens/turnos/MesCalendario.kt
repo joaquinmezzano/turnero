@@ -57,13 +57,21 @@ fun semanasDelMes(mes: YearMonth): List<List<LocalDate>> {
         .toList()
 }
 
-/** Nivel de ocupación de una celda del mes. Rangos fijos sobre la ventana de 15 horas. */
+/** Nivel de ocupación de una celda del mes. */
 enum class NivelOcupacion { LIBRE, BAJA, MEDIA, LLENA }
 
-fun nivelOcupacion(horasOcupadas: Int): NivelOcupacion = when {
-    horasOcupadas <= 0 -> NivelOcupacion.LIBRE
-    horasOcupadas <= LIMITE_BAJA -> NivelOcupacion.BAJA
-    horasOcupadas <= LIMITE_MEDIA -> NivelOcupacion.MEDIA
+/**
+ * Nivel según la **fracción** ocupada de las horas disponibles de ese día: hasta un tercio es
+ * baja, hasta dos tercios media, y más es llena. Con la ventana de 15 horas da los mismos
+ * cortes que los umbrales fijos 5/10 del Slice 5; con un día de 4 horas, 2 ocupadas ya es media.
+ *
+ * Sin horas disponibles (día cerrado) el nivel es [NivelOcupacion.LIBRE]: la celda del mes
+ * lo pinta aparte como cerrado.
+ */
+fun nivelOcupacion(horasOcupadas: Int, horasDisponibles: Int): NivelOcupacion = when {
+    horasOcupadas <= 0 || horasDisponibles <= 0 -> NivelOcupacion.LIBRE
+    horasOcupadas * TERCIOS <= horasDisponibles -> NivelOcupacion.BAJA
+    horasOcupadas * TERCIOS <= horasDisponibles * 2 -> NivelOcupacion.MEDIA
     else -> NivelOcupacion.LLENA
 }
 
@@ -78,7 +86,6 @@ fun MesCalendario(
     fecha: LocalDate,
     resumen: List<OcupacionDia>,
     hoy: LocalDate,
-    horasVentana: Int,
     contentPadding: PaddingValues,
     onAbrirDia: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
@@ -105,7 +112,6 @@ fun MesCalendario(
                             CeldaDelMes(
                                 dia = ocupacion,
                                 esHoy = dia == hoy,
-                                horasVentana = horasVentana,
                                 onAbrirDia = onAbrirDia,
                                 modifier = celdaModifier,
                             )
@@ -140,20 +146,22 @@ private fun EncabezadoDias() {
 private fun CeldaDelMes(
     dia: OcupacionDia,
     esHoy: Boolean,
-    horasVentana: Int,
     onAbrirDia: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colores = MaterialTheme.colorScheme
-    val nivel = nivelOcupacion(dia.horasOcupadas)
-    val fondo = when (nivel) {
-        NivelOcupacion.LIBRE -> colores.surface
-        NivelOcupacion.BAJA -> colores.primary.copy(alpha = ALFA_BAJA).compositeOver(colores.surface)
-        NivelOcupacion.MEDIA -> colores.primary.copy(alpha = ALFA_MEDIA).compositeOver(colores.surface)
-        NivelOcupacion.LLENA -> colores.primary.copy(alpha = ALFA_LLENA).compositeOver(colores.surface)
+    val nivel = nivelOcupacion(dia.horasOcupadas, dia.horasDisponibles)
+    val fondo = when {
+        // Cerrado: sin nivel de ocupación, fondo atenuado. La descripción dice "cerrado".
+        dia.cerrado -> colores.surfaceVariant
+        else -> fondoDeNivel(nivel)
     }
-    val contenido = if (nivel == NivelOcupacion.LLENA) colores.onPrimary else colores.onSurface
-    val descripcion = descripcionDia(dia, horasVentana, esHoy)
+    val contenido = when {
+        dia.cerrado -> colores.onSurfaceVariant
+        nivel == NivelOcupacion.LLENA -> colores.onPrimary
+        else -> colores.onSurface
+    }
+    val descripcion = descripcionDia(dia, esHoy)
     val rotuloAccion = stringResource(R.string.turnos_resumen_abrir_dia)
     Box(
         modifier = modifier
@@ -180,6 +188,17 @@ private fun CeldaDelMes(
             Spacer(Modifier.height(2.dp))
             PuntoBloqueo(visible = dia.tieneBloqueo, color = contenido)
         }
+    }
+}
+
+@Composable
+private fun fondoDeNivel(nivel: NivelOcupacion): Color {
+    val colores = MaterialTheme.colorScheme
+    return when (nivel) {
+        NivelOcupacion.LIBRE -> colores.surface
+        NivelOcupacion.BAJA -> colores.primary.copy(alpha = ALFA_BAJA).compositeOver(colores.surface)
+        NivelOcupacion.MEDIA -> colores.primary.copy(alpha = ALFA_MEDIA).compositeOver(colores.surface)
+        NivelOcupacion.LLENA -> colores.primary.copy(alpha = ALFA_LLENA).compositeOver(colores.surface)
     }
 }
 
@@ -213,8 +232,7 @@ private fun CeldaRelleno(dia: LocalDate, modifier: Modifier = Modifier) {
 }
 
 private val DIAS_DESDE_LUNES = DayOfWeek.entries
-private const val LIMITE_BAJA = 5
-private const val LIMITE_MEDIA = 10
+private const val TERCIOS = 3
 private const val ALFA_BAJA = 0.20f
 private const val ALFA_MEDIA = 0.45f
 // 0.85 y no 0.75: con `onPrimary` sobre el primario claro, 0.75 quedaba en ~4.0:1 (< 4.5:1).

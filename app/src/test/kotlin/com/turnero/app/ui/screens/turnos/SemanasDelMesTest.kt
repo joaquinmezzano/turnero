@@ -45,13 +45,28 @@ class SemanasDelMesTest {
     }
 
     @Test
-    fun `los niveles de ocupacion siguen los rangos de la spec`() {
-        assertEquals(NivelOcupacion.LIBRE, nivelOcupacion(0))
-        assertEquals(NivelOcupacion.BAJA, nivelOcupacion(1))
-        assertEquals(NivelOcupacion.BAJA, nivelOcupacion(5))
-        assertEquals(NivelOcupacion.MEDIA, nivelOcupacion(6))
-        assertEquals(NivelOcupacion.MEDIA, nivelOcupacion(10))
-        assertEquals(NivelOcupacion.LLENA, nivelOcupacion(11))
-        assertEquals(NivelOcupacion.LLENA, nivelOcupacion(15))
+    fun `con 15 horas disponibles los niveles coinciden con los umbrales del slice 5`() {
+        assertEquals(NivelOcupacion.LIBRE, nivelOcupacion(0, 15))
+        assertEquals(NivelOcupacion.BAJA, nivelOcupacion(1, 15))
+        assertEquals(NivelOcupacion.BAJA, nivelOcupacion(5, 15))
+        assertEquals(NivelOcupacion.MEDIA, nivelOcupacion(6, 15))
+        assertEquals(NivelOcupacion.MEDIA, nivelOcupacion(10, 15))
+        assertEquals(NivelOcupacion.LLENA, nivelOcupacion(11, 15))
+        assertEquals(NivelOcupacion.LLENA, nivelOcupacion(15, 15))
+    }
+
+    @Test
+    fun `los niveles son fracciones de las horas disponibles del dia`() {
+        // Día de 6 horas: hasta 2 es baja, hasta 4 media, 5 o más llena.
+        assertEquals(NivelOcupacion.BAJA, nivelOcupacion(2, 6))
+        assertEquals(NivelOcupacion.MEDIA, nivelOcupacion(3, 6))
+        assertEquals(NivelOcupacion.MEDIA, nivelOcupacion(4, 6))
+        assertEquals(NivelOcupacion.LLENA, nivelOcupacion(5, 6))
+    }
+
+    @Test
+    fun `sin horas disponibles el nivel es libre`() {
+        assertEquals(NivelOcupacion.LIBRE, nivelOcupacion(0, 0))
+        assertEquals(NivelOcupacion.LIBRE, nivelOcupacion(3, 0))
     }
 }

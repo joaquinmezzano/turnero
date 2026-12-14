@@ -4,8 +4,8 @@ import com.turnero.app.core.datetime.ClockProvider
 import com.turnero.app.core.datetime.ZonaHorariaProvider
 import com.turnero.app.domain.model.ErrorTurno
 import com.turnero.app.domain.model.Turno
-import com.turnero.app.domain.model.VentanaAtencion
 import com.turnero.app.domain.repository.ClienteRepository
+import com.turnero.app.domain.repository.HorarioAtencionRepository
 import com.turnero.app.domain.repository.ServicioRepository
 import com.turnero.app.domain.repository.TurnoRepository
 import java.time.LocalDate
@@ -30,7 +30,7 @@ class ActualizarTurnoUseCase @Inject constructor(
     private val servicios: ServicioRepository,
     private val clock: ClockProvider,
     private val zonaHoraria: ZonaHorariaProvider,
-    private val ventana: VentanaAtencion,
+    private val horarios: HorarioAtencionRepository,
 ) {
     suspend operator fun invoke(
         id: UUID,
@@ -51,6 +51,10 @@ class ActualizarTurnoUseCase @Inject constructor(
 
         val ahora = clock.now()
         val zona = zonaHoraria.zona()
+        // La ventana es la del día de la semana del turno, leída al momento de escribir. Día
+        // cerrado → `DiaCerrado`, antes que cualquier otra regla de hora.
+        val ventana = horarios.obtenerVentana(fecha.dayOfWeek).getOrElse { return Result.failure(it) }
+            ?: return Result.failure(ErrorTurno.DiaCerrado)
         validarInicioTurno(fecha, hora, ahora, zona, ventana)?.let { return Result.failure(it) }
 
         // La duracion se re-ANCLA solo si el usuario eligio otro servicio. Si se edita la

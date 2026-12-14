@@ -2,10 +2,10 @@ package com.turnero.app.domain.usecase
 
 import com.turnero.app.domain.model.ErrorTurno
 import com.turnero.app.domain.model.EstadoTurno
-import com.turnero.app.domain.model.VENTANA_POR_DEFECTO
 import com.turnero.app.testing.FECHA_BASE
 import com.turnero.app.testing.FakeClienteRepository
 import com.turnero.app.testing.FakeClockProvider
+import com.turnero.app.testing.FakeHorarioAtencionRepository
 import com.turnero.app.testing.FakeServicioRepository
 import com.turnero.app.testing.FakeTurnoRepository
 import com.turnero.app.testing.FakeZonaHorariaProvider
@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.UUID
@@ -36,7 +37,8 @@ class CrearTurnoUseCaseTest {
     private val servicios = FakeServicioRepository()
     private val reloj = FakeClockProvider(instanteDeTurno(hora = 10))
     private val zona = FakeZonaHorariaProvider()
-    private val useCase = CrearTurnoUseCase(turnos, clientes, servicios, reloj, zona, VENTANA_POR_DEFECTO)
+    private val horarios = FakeHorarioAtencionRepository()
+    private val useCase = CrearTurnoUseCase(turnos, clientes, servicios, reloj, zona, horarios)
 
     private val ana = cliente(nombre = "Pérez, Ana")
     private val corte = servicio(nombre = "Corte", duracionMin = 30)
@@ -290,5 +292,60 @@ class CrearTurnoUseCaseTest {
         val segundo = useCase(ana.id, corte.id, FECHA_BASE, LocalTime.of(12, 0), notas = null).getOrThrow()
 
         assertTrue(primero != segundo)
+    }
+
+    // ------------------------------------------------------------------ horario de atención (Slice 6)
+
+    @Test
+    fun `un dia cerrado se rechaza con DiaCerrado`() = runTest {
+        conClienteYServicio()
+        horarios.cerrar(DayOfWeek.MONDAY) // FECHA_BASE es lunes
+
+        val resultado = useCase(ana.id, corte.id, FECHA_BASE, LocalTime.of(11, 0), notas = null)
+
+        assertEquals(ErrorTurno.DiaCerrado, resultado.exceptionOrNull())
+        assertTrue("crear" !in turnos.llamadas)
+    }
+
+    @Test
+    fun `con un horario propio una hora fuera de el se rechaza con FueraDeVentana`() = runTest {
+        conClienteYServicio()
+        horarios.abrir(DayOfWeek.MONDAY, desde = 9, hasta = 13)
+
+        // 13:00 es el cierre (exclusivo): la última hora de inicio es 12:00.
+        val resultado = useCase(ana.id, corte.id, FECHA_BASE, LocalTime.of(13, 0), notas = null)
+
+        assertEquals(ErrorTurno.FueraDeVentana, resultado.exceptionOrNull())
+    }
+
+    @Test
+    fun `con un horario propio la ultima hora de inicio es la anterior al cierre`() = runTest {
+        conClienteYServicio()
+        horarios.abrir(DayOfWeek.MONDAY, desde = 9, hasta = 13)
+
+        val resultado = useCase(ana.id, corte.id, FECHA_BASE, LocalTime.of(12, 0), notas = null)
+
+        assertTrue(resultado.isSuccess)
+    }
+
+    @Test
+    fun `el horario de otro dia no afecta al del turno`() = runTest {
+        conClienteYServicio()
+        horarios.cerrar(DayOfWeek.TUESDAY)
+
+        val resultado = useCase(ana.id, corte.id, FECHA_BASE, LocalTime.of(11, 0), notas = null)
+
+        assertTrue(resultado.isSuccess)
+    }
+
+    @Test
+    fun `un fallo al leer el horario vuelve como Result failure`() = runTest {
+        conClienteYServicio()
+        val fallo = IllegalStateException("disco")
+        horarios.falloObtenerVentana = fallo
+
+        val resultado = useCase(ana.id, corte.id, FECHA_BASE, LocalTime.of(11, 0), notas = null)
+
+        assertEquals(fallo, resultado.exceptionOrNull())
     }
 }

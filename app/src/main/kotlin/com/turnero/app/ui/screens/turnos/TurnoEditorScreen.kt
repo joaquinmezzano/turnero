@@ -149,8 +149,9 @@ fun TurnoEditorScreen(
                 }
             }
 
-            // Hora: selector de las 15 horas agendables (08:00 a 22:00, en punto).
-            // La hora es la unidad de reserva: nunca se deja escribir 10:37.
+            // Hora: selector de las horas de la ventana de atención del día, en punto.
+            // La hora es la unidad de reserva: nunca se deja escribir 10:37. Con el día
+            // cerrado no hay horas que ofrecer y el campo lo dice como texto de soporte.
             ExposedDropdownMenuBox(
                 expanded = horaExpandida,
                 onExpandedChange = { horaExpandida = it },
@@ -160,6 +161,12 @@ fun TurnoEditorScreen(
                     onValueChange = {},
                     readOnly = true,
                     label = { Text(stringResource(R.string.turnos_editor_hora)) },
+                    supportingText = if (uiState.horasDisponibles.isEmpty()) {
+                        { Text(stringResource(R.string.turnos_editor_dia_cerrado)) }
+                    } else {
+                        null
+                    },
+                    isError = uiState.horasDisponibles.isEmpty(),
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = horaExpandida) },
                     modifier = Modifier
                         .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)

@@ -29,7 +29,7 @@ data class TurnoConFila(
 )
 
 /**
- * Bloqueo recortado a la ventana visible de la agenda, `[08:00, 23:00)` local.
+ * Bloqueo recortado a las filas visibles de la agenda del día ([RangoGrilla]).
  *
  * `filaInicio` y `filasOcupadas` son la posición dentro de la grilla: un bloqueo que
  * empezó ayer entra desde la fila 0 y uno que termina mañana llega hasta la última.
@@ -64,15 +64,22 @@ data class TurnosUiState(
     val vistaOrigen: VistaAgenda? = null,
     /** Ocupación de cada día del período en Semana/Mes; vacío en Día. */
     val resumen: List<OcupacionDia> = emptyList(),
-    /** Horas de la ventana: el denominador de la ocupación ("5 de 15 horas"). */
-    val horasVentana: Int = 15,
+    /** Hora de la primera fila de la grilla del día (ver [rangoDeGrilla]). */
+    val horaInicioGrilla: LocalTime = LocalTime.of(8, 0),
+    /** Filas de la grilla del día. 0 si el día está cerrado y no tiene turnos. */
+    val totalFilas: Int = 15,
+    /** Filas de la grilla fuera del horario de atención: se pintan atenuadas, sin menú. */
+    val filasFueraDeHorario: Set<Int> = emptySet(),
+    /** El horario de atención marca el día visible como cerrado. */
+    val cerrado: Boolean = false,
     val turnos: List<TurnoConFila> = emptyList(),
     val bloqueos: List<BloqueoConFila> = emptyList(),
     /**
      * Próxima hora libre del día visible, calculada al cargar la agenda.
      *
-     * `null` significa que el FAB no puede sugerir un alta: el día es pasado o no queda
-     * ninguna celda libre.
+     * Es el primer hueco del día ([com.turnero.app.domain.model.huecosDisponibles]). `null`
+     * significa que el FAB no puede sugerir un alta: el día es pasado, está cerrado o no queda
+     * ningún hueco.
      */
     val proximaHoraLibre: LocalTime? = null,
     val cargando: Boolean = true,

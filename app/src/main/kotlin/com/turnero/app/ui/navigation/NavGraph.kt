@@ -16,6 +16,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.turnero.app.ui.screens.clientes.ClienteDetalleRoute
 import com.turnero.app.ui.screens.clientes.ClientesRoute
+import com.turnero.app.ui.screens.horarios.HorariosRoute
 import com.turnero.app.ui.screens.servicios.ServiciosRoute
 import com.turnero.app.ui.screens.turnos.TurnosRoute
 
@@ -61,6 +62,7 @@ fun TurneroNavGraph(navController: NavHostController = rememberNavController()) 
         composable<Turnos> {
             TurnosRoute(
                 onAbrirServicios = { navController.navigate(Servicios) },
+                onAbrirHorarios = { navController.navigate(Horarios) },
                 onAbrirTurnoDetalle = { turnoId -> navController.navigate(TurnoDetalle(turnoId)) },
                 onCrearTurno = { fecha, hora -> navController.navigate(TurnoEditor(fecha, hora)) },
             )
@@ -87,6 +89,9 @@ fun TurneroNavGraph(navController: NavHostController = rememberNavController()) 
         }
         composable<Servicios> {
             ServiciosRoute()
+        }
+        composable<Horarios> {
+            HorariosRoute(onVolver = { navController.popBackStack() })
         }
         composable<TurnoDetalle> {
             com.turnero.app.ui.screens.turnos.TurnoDetalleRoute(

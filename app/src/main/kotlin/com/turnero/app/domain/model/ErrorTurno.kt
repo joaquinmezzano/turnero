@@ -33,8 +33,16 @@ sealed class ErrorTurno : Exception() {
     /** El inicio ya paso: no se agenda en el pasado. */
     data object EnElPasado : ErrorTurno()
 
-    /** El inicio cae fuera de la [VentanaAtencion] inyectada. */
+    /** El inicio cae fuera de la [VentanaAtencion] del día, que está abierto. */
     data object FueraDeVentana : ErrorTurno()
+
+    /**
+     * El día del turno está cerrado según el [HorarioAtencion].
+     *
+     * No se reusa [FueraDeVentana]: "ese día no atendés" y "esa hora no atendés" piden
+     * acciones distintas (elegir otro día vs. otra hora, o abrir el día).
+     */
+    data object DiaCerrado : ErrorTurno()
 
     /** La transicion de estado no esta entre las acciones disponibles para ese turno. */
     data object TransicionInvalida : ErrorTurno()

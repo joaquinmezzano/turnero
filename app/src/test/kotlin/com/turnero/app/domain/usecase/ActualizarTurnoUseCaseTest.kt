@@ -2,9 +2,9 @@ package com.turnero.app.domain.usecase
 
 import com.turnero.app.domain.model.ErrorTurno
 import com.turnero.app.domain.model.EstadoTurno
-import com.turnero.app.domain.model.VENTANA_POR_DEFECTO
 import com.turnero.app.testing.FECHA_BASE
 import com.turnero.app.testing.FakeClockProvider
+import com.turnero.app.testing.FakeHorarioAtencionRepository
 import com.turnero.app.testing.FakeClienteRepository
 import com.turnero.app.testing.FakeServicioRepository
 import com.turnero.app.testing.FakeTurnoRepository
@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.DayOfWeek
 import java.time.LocalTime
 import java.util.UUID
 
@@ -34,7 +35,8 @@ class ActualizarTurnoUseCaseTest {
     private val servicios = FakeServicioRepository()
     private val reloj = FakeClockProvider(instanteDeTurno(hora = 10))
     private val zona = FakeZonaHorariaProvider()
-    private val useCase = ActualizarTurnoUseCase(turnos, clientes, servicios, reloj, zona, VENTANA_POR_DEFECTO)
+    private val horarios = FakeHorarioAtencionRepository()
+    private val useCase = ActualizarTurnoUseCase(turnos, clientes, servicios, reloj, zona, horarios)
 
     private val ana = cliente(nombre = "Pérez, Ana")
     private val juan = cliente(nombre = "Pérez, Juan")
@@ -241,5 +243,28 @@ class ActualizarTurnoUseCaseTest {
         val resultado = useCase(existente.id, ana.id, corte.id, FECHA_BASE.withDayOfMonth(17), LocalTime.of(11, 0), notas = null)
 
         assertEquals(ErrorTurno.Solapamiento, resultado.exceptionOrNull())
+    }
+
+    // ------------------------------------------------------------------ horario de atención (Slice 6)
+
+    @Test
+    fun `mover el turno a un dia cerrado devuelve DiaCerrado`() = runTest {
+        prepare()
+        horarios.cerrar(DayOfWeek.TUESDAY) // FECHA_BASE + 1 es martes
+
+        val resultado = useCase(existente.id, ana.id, corte.id, FECHA_BASE.plusDays(1), LocalTime.of(11, 0), notas = null)
+
+        assertEquals(ErrorTurno.DiaCerrado, resultado.exceptionOrNull())
+        assertTrue("actualizar" !in turnos.llamadas)
+    }
+
+    @Test
+    fun `con un horario propio editar fuera de el devuelve FueraDeVentana`() = runTest {
+        prepare()
+        horarios.abrir(DayOfWeek.TUESDAY, desde = 14, hasta = 20)
+
+        val resultado = useCase(existente.id, ana.id, corte.id, FECHA_BASE.plusDays(1), LocalTime.of(11, 0), notas = null)
+
+        assertEquals(ErrorTurno.FueraDeVentana, resultado.exceptionOrNull())
     }
 }

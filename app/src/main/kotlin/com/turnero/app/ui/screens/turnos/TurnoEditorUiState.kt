@@ -2,7 +2,9 @@ package com.turnero.app.ui.screens.turnos
 
 import androidx.annotation.StringRes
 import com.turnero.app.domain.model.Cliente
+import com.turnero.app.domain.model.HorarioSemanal
 import com.turnero.app.domain.model.Servicio
+import com.turnero.app.domain.model.totalFilas
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.UUID
@@ -26,10 +28,18 @@ data class TurnoEditorUiState(
     val notas: String = "",
     val clientes: List<Cliente> = emptyList(),
     val servicios: List<Servicio> = emptyList(),
+    /** Horario de atención vigente. Hasta que llegue, rige el por defecto (día sin fila). */
+    val horario: HorarioSemanal = HorarioSemanal(),
     val cargando: Boolean = false,
     @StringRes val errorRes: Int? = null,
 ) {
-    /** Las 15 horas agendables (08:00 a 22:00, en punto). La hora es la unidad de reserva. */
-    val horasDisponibles: List<LocalTime> =
-        (0 until 15).map { LocalTime.of(8, 0).plusHours(it.toLong()) }
+    /**
+     * Horas de inicio de la ventana de atención de [fecha], en punto. Vacía si el día está
+     * cerrado. Es feedback para elegir; la validación autoritativa sigue en el use case.
+     */
+    val horasDisponibles: List<LocalTime>
+        get() {
+            val ventana = horario.ventana(fecha.dayOfWeek) ?: return emptyList()
+            return (0 until ventana.totalFilas()).map { ventana.desde.plusHours(it.toLong()) }
+        }
 }

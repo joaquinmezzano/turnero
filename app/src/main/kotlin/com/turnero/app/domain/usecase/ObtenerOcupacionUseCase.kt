@@ -2,9 +2,9 @@ package com.turnero.app.domain.usecase
 
 import com.turnero.app.core.datetime.ZonaHorariaProvider
 import com.turnero.app.domain.model.OcupacionDia
-import com.turnero.app.domain.model.VentanaAtencion
 import com.turnero.app.domain.model.calcularOcupacion
 import com.turnero.app.domain.repository.BloqueoRepository
+import com.turnero.app.domain.repository.HorarioAtencionRepository
 import com.turnero.app.domain.repository.TurnoRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -21,14 +21,15 @@ import javax.inject.Inject
  *
  * Devuelve una entrada por fecha, también para los días vacíos.
  *
- * Recibe la [VentanaAtencion] por constructor, igual que `CrearTurnoUseCase`: el Slice 6 la
- * reemplaza por el horario de cada día sin tocar los call sites.
+ * Cada día se mide contra la ventana de **su** día de la semana según el horario de atención
+ * (Slice 6): `horasDisponibles` cambia de un día a otro y es 0 en un día cerrado. Un cambio de
+ * horario re-emite el período.
  */
 class ObtenerOcupacionUseCase @Inject constructor(
     private val turnos: TurnoRepository,
     private val bloqueos: BloqueoRepository,
+    private val horarios: HorarioAtencionRepository,
     private val zonaHoraria: ZonaHorariaProvider,
-    private val ventana: VentanaAtencion,
 ) {
     operator fun invoke(desde: LocalDate, hasta: LocalDate): Flow<List<OcupacionDia>> {
         val zona = zonaHoraria.zona()
@@ -40,13 +41,14 @@ class ObtenerOcupacionUseCase @Inject constructor(
         return combine(
             turnos.observarEnRango(inicio, fin),
             bloqueos.observarEnRango(inicio, fin),
-        ) { conServicio, bloqueosDelRango ->
+            horarios.observarSemana(),
+        ) { conServicio, bloqueosDelRango, semana ->
             calcularOcupacion(
                 fechas = fechas,
                 turnos = conServicio.map { it.turno },
                 bloqueos = bloqueosDelRango,
                 zona = zona,
-                ventana = ventana,
+                horario = semana,
             )
         }
     }

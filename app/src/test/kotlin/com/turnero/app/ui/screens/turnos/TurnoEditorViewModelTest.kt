@@ -4,14 +4,16 @@ import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.turnero.app.R
 import com.turnero.app.domain.model.EstadoTurno
-import com.turnero.app.domain.model.VENTANA_POR_DEFECTO
 import com.turnero.app.domain.usecase.ActualizarTurnoUseCase
 import com.turnero.app.domain.usecase.CrearTurnoUseCase
 import com.turnero.app.domain.usecase.ObtenerClientesUseCase
+import com.turnero.app.domain.usecase.ObtenerHorarioSemanalUseCase
 import com.turnero.app.domain.usecase.ObtenerServiciosUseCase
 import com.turnero.app.domain.usecase.ObtenerTurnoPorIdUseCase
+import com.turnero.app.testing.FECHA_BASE
 import com.turnero.app.testing.FakeClienteRepository
 import com.turnero.app.testing.FakeClockProvider
+import com.turnero.app.testing.FakeHorarioAtencionRepository
 import com.turnero.app.testing.FakeServicioRepository
 import com.turnero.app.testing.FakeTurnoRepository
 import com.turnero.app.testing.FakeZonaHorariaProvider
@@ -29,6 +31,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import java.time.DayOfWeek
 import java.time.LocalTime
 import java.util.UUID
 
@@ -50,6 +53,7 @@ class TurnoEditorViewModelTest {
     private lateinit var servicios: FakeServicioRepository
     private lateinit var reloj: FakeClockProvider
     private lateinit var zona: FakeZonaHorariaProvider
+    private lateinit var horarios: FakeHorarioAtencionRepository
 
     @BeforeEach
     fun crearFakes() {
@@ -58,6 +62,7 @@ class TurnoEditorViewModelTest {
         servicios = FakeServicioRepository()
         reloj = FakeClockProvider()
         zona = FakeZonaHorariaProvider()
+        horarios = FakeHorarioAtencionRepository()
     }
 
     private fun estadoGuardado(
@@ -80,9 +85,10 @@ class TurnoEditorViewModelTest {
     private fun editorDe(ruta: SavedStateHandle): TurnoEditorViewModel = TurnoEditorViewModel(
         obtenerClientes = ObtenerClientesUseCase(clientes),
         obtenerServicios = ObtenerServiciosUseCase(servicios),
+        obtenerHorarioSemanal = ObtenerHorarioSemanalUseCase(horarios),
         obtenerTurnoPorId = ObtenerTurnoPorIdUseCase(turnos),
-        crearTurno = CrearTurnoUseCase(turnos, clientes, servicios, reloj, zona, VENTANA_POR_DEFECTO),
-        actualizarTurno = ActualizarTurnoUseCase(turnos, clientes, servicios, reloj, zona, VENTANA_POR_DEFECTO),
+        crearTurno = CrearTurnoUseCase(turnos, clientes, servicios, reloj, zona, horarios),
+        actualizarTurno = ActualizarTurnoUseCase(turnos, clientes, servicios, reloj, zona, horarios),
         clock = reloj,
         zonaHoraria = zona,
         estadoGuardado = ruta,
@@ -95,6 +101,29 @@ class TurnoEditorViewModelTest {
         assertEquals(15, vm.uiState.value.horasDisponibles.size)
         assertEquals(LocalTime.of(8, 0), vm.uiState.value.horasDisponibles.first())
         assertEquals(LocalTime.of(22, 0), vm.uiState.value.horasDisponibles.last())
+    }
+
+    @Test
+    fun `las horas ofrecidas son las de la ventana del dia elegido`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            // FECHA_BASE (la de la ruta) es lunes.
+            horarios.abrir(DayOfWeek.MONDAY, desde = 9, hasta = 12)
+            val vm = editorDe(estadoGuardado(fecha = FECHA_BASE.toString(), hora = "09:00"))
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf(LocalTime.of(9, 0), LocalTime.of(10, 0), LocalTime.of(11, 0)),
+                vm.uiState.value.horasDisponibles,
+            )
+        }
+
+    @Test
+    fun `un dia cerrado no ofrece horas`() = runTest(mainDispatcherRule.testDispatcher) {
+        horarios.cerrar(DayOfWeek.MONDAY)
+        val vm = editorDe(estadoGuardado(fecha = FECHA_BASE.toString(), hora = "09:00"))
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.horasDisponibles.isEmpty())
     }
 
     @Test

@@ -4,19 +4,20 @@ import app.cash.turbine.test
 import com.turnero.app.R
 import com.turnero.app.domain.model.ErrorBloqueo
 import com.turnero.app.domain.model.EstadoTurno
-import com.turnero.app.domain.model.VENTANA_POR_DEFECTO
 import com.turnero.app.domain.usecase.ActualizarBloqueoUseCase
 import com.turnero.app.domain.usecase.CrearBloqueoUseCase
 import com.turnero.app.domain.usecase.EliminarBloqueoUseCase
 import com.turnero.app.domain.usecase.ObtenerAgendaDiaUseCase
 import com.turnero.app.domain.usecase.ObtenerBloqueosDelDiaUseCase
 import com.turnero.app.domain.usecase.ObtenerClientesUseCase
+import com.turnero.app.domain.usecase.ObtenerHorarioSemanalUseCase
 import com.turnero.app.domain.usecase.ObtenerOcupacionUseCase
 import com.turnero.app.testing.COLOR_BASE
 import com.turnero.app.testing.FECHA_BASE
 import com.turnero.app.testing.FakeBloqueoRepository
 import com.turnero.app.testing.FakeClienteRepository
 import com.turnero.app.testing.FakeClockProvider
+import com.turnero.app.testing.FakeHorarioAtencionRepository
 import com.turnero.app.testing.FakeTurnoRepository
 import com.turnero.app.testing.FakeZonaHorariaProvider
 import com.turnero.app.testing.MainDispatcherRule
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.UUID
@@ -57,6 +59,7 @@ class TurnosViewModelTest {
     private lateinit var clientes: FakeClienteRepository
     private lateinit var reloj: FakeClockProvider
     private lateinit var zona: FakeZonaHorariaProvider
+    private lateinit var horarios: FakeHorarioAtencionRepository
 
     @BeforeEach
     fun crearFakes() {
@@ -65,16 +68,20 @@ class TurnosViewModelTest {
         clientes = FakeClienteRepository()
         reloj = FakeClockProvider()
         zona = FakeZonaHorariaProvider()
+        horarios = FakeHorarioAtencionRepository()
     }
 
     private fun viewModel(): TurnosViewModel = TurnosViewModel(
         obtenerAgendaDia = ObtenerAgendaDiaUseCase(turnos, zona),
         obtenerBloqueosDelDia = ObtenerBloqueosDelDiaUseCase(bloqueos, zona),
         obtenerClientes = ObtenerClientesUseCase(clientes),
-        obtenerOcupacion = ObtenerOcupacionUseCase(turnos, bloqueos, zona, VENTANA_POR_DEFECTO),
-        crearBloqueoUseCase = CrearBloqueoUseCase(bloqueos, reloj, zona),
-        actualizarBloqueoUseCase = ActualizarBloqueoUseCase(bloqueos, reloj, zona),
-        eliminarBloqueoUseCase = EliminarBloqueoUseCase(bloqueos, reloj),
+        obtenerOcupacion = ObtenerOcupacionUseCase(turnos, bloqueos, horarios, zona),
+        obtenerHorarioSemanal = ObtenerHorarioSemanalUseCase(horarios),
+        accionesBloqueo = AccionesBloqueo(
+            crear = CrearBloqueoUseCase(bloqueos, reloj, zona),
+            actualizar = ActualizarBloqueoUseCase(bloqueos, reloj, zona),
+            eliminar = EliminarBloqueoUseCase(bloqueos, reloj),
+        ),
         zonaHoraria = zona,
         clock = reloj,
     )
@@ -796,4 +803,125 @@ class TurnosViewModelTest {
         turnos.emitirDelDia(emptyList())
         bloqueos.emitirDelDia(emptyList())
     }
+
+    // ------------------------------------------------------------------ horario de atención (Slice 6)
+
+    /** Día visible = FECHA_BASE (lunes) a las 08:00, con la agenda vacía. */
+    private suspend fun lunesVacio(vararg delDia: com.turnero.app.domain.model.Turno) {
+        reloj.instante = instanteDeTurno(hora = 8)
+        clientes.emitir(emptyList())
+        turnos.emitirDelDia(delDia.toList())
+        bloqueos.emitirDelDia(emptyList())
+    }
+
+    @Test
+    fun `sin horario la grilla es la de 08 a 22 de siempre`() = runTest(mainDispatcherRule.testDispatcher) {
+        lunesVacio()
+
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        val estado = vm.uiState.value
+        assertEquals(LocalTime.of(8, 0), estado.horaInicioGrilla)
+        assertEquals(15, estado.totalFilas)
+        assertTrue(estado.filasFueraDeHorario.isEmpty())
+        assertFalse(estado.cerrado)
+    }
+
+    @Test
+    fun `las filas salen de la ventana del dia`() = runTest(mainDispatcherRule.testDispatcher) {
+        horarios.abrir(DayOfWeek.MONDAY, desde = 9, hasta = 13)
+        lunesVacio()
+
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        val estado = vm.uiState.value
+        assertEquals(LocalTime.of(9, 0), estado.horaInicioGrilla)
+        assertEquals(4, estado.totalFilas)
+        assertEquals(LocalTime.of(9, 0), estado.proximaHoraLibre)
+    }
+
+    @Test
+    fun `un turno fuera del horario agrega su hora a la grilla, fuera de horario`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            horarios.abrir(DayOfWeek.MONDAY, desde = 9, hasta = 13)
+            lunesVacio(turno(inicio = instanteDeTurno(hora = 15), duracionMin = 60))
+
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            val estado = vm.uiState.value
+            // 09..15: la ventana (09-12) más 13, 14 y 15 fuera de horario.
+            assertEquals(7, estado.totalFilas)
+            assertEquals(setOf(4, 5, 6), estado.filasFueraDeHorario)
+            assertEquals(6, estado.turnos.single().filaInicio)
+        }
+
+    @Test
+    fun `un dia cerrado sin turnos queda sin filas y con el cartel de cerrado`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            horarios.cerrar(DayOfWeek.MONDAY)
+            lunesVacio()
+
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            val estado = vm.uiState.value
+            assertTrue(estado.cerrado)
+            assertEquals(0, estado.totalFilas)
+            assertTrue(estado.turnos.isEmpty())
+            assertNull(estado.proximaHoraLibre)
+        }
+
+    @Test
+    fun `un dia cerrado con un turno sigue mostrandolo`() = runTest(mainDispatcherRule.testDispatcher) {
+        horarios.cerrar(DayOfWeek.MONDAY)
+        lunesVacio(turno(inicio = instanteDeTurno(hora = 10), duracionMin = 60))
+
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        val estado = vm.uiState.value
+        assertTrue(estado.cerrado)
+        assertEquals(1, estado.turnos.size)
+        assertEquals(setOf(0), estado.filasFueraDeHorario)
+        assertNull(estado.proximaHoraLibre)
+    }
+
+    @Test
+    fun `cambiar el horario redibuja la grilla del dia`() = runTest(mainDispatcherRule.testDispatcher) {
+        lunesVacio()
+        val vm = viewModel()
+        advanceUntilIdle()
+        assertEquals(15, vm.uiState.value.totalFilas)
+
+        horarios.abrir(DayOfWeek.MONDAY, desde = 10, hasta = 12)
+        advanceUntilIdle()
+
+        assertEquals(2, vm.uiState.value.totalFilas)
+        assertEquals(LocalTime.of(10, 0), vm.uiState.value.horaInicioGrilla)
+    }
+
+    @Test
+    fun `el resumen de la semana usa las horas disponibles de cada dia`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            horarios.abrir(DayOfWeek.MONDAY, desde = 9, hasta = 13)
+            horarios.cerrar(DayOfWeek.SUNDAY)
+            reloj.instante = instanteDeTurno(hora = 8)
+            clientes.emitir(emptyList())
+            turnos.emitirDelDia(emptyList())
+            bloqueos.emitirDelDia(emptyList())
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            vm.cambiarVista(VistaAgenda.SEMANA)
+            turnos.emitirDelDia(emptyList())
+            bloqueos.emitirDelDia(emptyList())
+            advanceUntilIdle()
+
+            val resumen = vm.uiState.value.resumen
+            assertEquals(4, resumen.first().horasDisponibles)
+            assertTrue(resumen.last().cerrado)
+        }
 }

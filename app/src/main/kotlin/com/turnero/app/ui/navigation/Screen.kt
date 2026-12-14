@@ -80,3 +80,7 @@ data class TurnoEditor(
 /** Catálogo de servicios. Se accede desde el overflow del top bar de Turnos. */
 @Serializable
 data object Servicios : Screen
+
+/** Horarios de atención por día de semana. Se accede desde el overflow del top bar de Turnos. */
+@Serializable
+data object Horarios : Screen

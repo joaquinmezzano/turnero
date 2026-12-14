@@ -8,6 +8,7 @@ import com.turnero.app.core.datetime.ZonaHorariaProvider
 import com.turnero.app.domain.usecase.ActualizarTurnoUseCase
 import com.turnero.app.domain.usecase.CrearTurnoUseCase
 import com.turnero.app.domain.usecase.ObtenerClientesUseCase
+import com.turnero.app.domain.usecase.ObtenerHorarioSemanalUseCase
 import com.turnero.app.domain.usecase.ObtenerServiciosUseCase
 import com.turnero.app.domain.usecase.ObtenerTurnoPorIdUseCase
 import com.turnero.app.R
@@ -36,6 +37,7 @@ import javax.inject.Inject
 class TurnoEditorViewModel @Inject constructor(
     private val obtenerClientes: ObtenerClientesUseCase,
     private val obtenerServicios: ObtenerServiciosUseCase,
+    private val obtenerHorarioSemanal: ObtenerHorarioSemanalUseCase,
     private val obtenerTurnoPorId: ObtenerTurnoPorIdUseCase,
     private val crearTurno: CrearTurnoUseCase,
     private val actualizarTurno: ActualizarTurnoUseCase,
@@ -87,6 +89,11 @@ class TurnoEditorViewModel @Inject constructor(
                 _uiState.update { it.copy(servicios = servicios) }
             }
         }
+        viewModelScope.launch {
+            obtenerHorarioSemanal().collect { horario ->
+                _uiState.update { it.copy(horario = horario) }
+            }
+        }
     }
 
     private fun cargarTurnoSiEdita() {
@@ -127,7 +134,7 @@ class TurnoEditorViewModel @Inject constructor(
         _uiState.update { it.copy(fecha = fecha) }
     }
 
-    /** Cambia la hora a una de las 15 horas agendables (08:00–22:00). */
+    /** Cambia la hora a una de las horas de la ventana del día ([TurnoEditorUiState.horasDisponibles]). */
     fun cambiarHora(hora: LocalTime) {
         _uiState.update { it.copy(hora = hora) }
     }
