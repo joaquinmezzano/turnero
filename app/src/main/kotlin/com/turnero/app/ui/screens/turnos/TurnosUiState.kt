@@ -2,6 +2,7 @@ package com.turnero.app.ui.screens.turnos
 
 import androidx.annotation.StringRes
 import com.turnero.app.domain.model.Bloqueo
+import com.turnero.app.domain.model.OcupacionDia
 import com.turnero.app.domain.model.Turno
 import java.time.LocalDate
 import java.time.LocalTime
@@ -47,7 +48,24 @@ data class BloqueoConFila(
 )
 
 data class TurnosUiState(
+    /**
+     * Fecha **ancla**. En Día es la fecha visible; en Semana, cualquier día de la semana; en
+     * Mes, cualquier día del mes (ver [periodoDe]).
+     */
     val fecha: LocalDate,
+    /** Hoy, según el reloj y la zona inyectados. La UI lo resalta en los resúmenes. */
+    val hoy: LocalDate = fecha,
+    /** Vista activa; arranca en [VistaAgenda.DIA]. */
+    val vista: VistaAgenda = VistaAgenda.DIA,
+    /**
+     * Desde qué resumen se abrió el día visible, para que "atrás" vuelva a él. `null` si el
+     * día no se abrió desde un resumen.
+     */
+    val vistaOrigen: VistaAgenda? = null,
+    /** Ocupación de cada día del período en Semana/Mes; vacío en Día. */
+    val resumen: List<OcupacionDia> = emptyList(),
+    /** Horas de la ventana: el denominador de la ocupación ("5 de 15 horas"). */
+    val horasVentana: Int = 15,
     val turnos: List<TurnoConFila> = emptyList(),
     val bloqueos: List<BloqueoConFila> = emptyList(),
     /**
@@ -59,9 +77,10 @@ data class TurnosUiState(
     val proximaHoraLibre: LocalTime? = null,
     val cargando: Boolean = true,
     /**
-     * Error **persistente** de lectura. El `catch` que lo llena es terminal y deja `turnos`
-     * vacío: la pantalla muestra un cartel con "Reintentar" en vez de una grilla que
-     * mentiría 15 horas libres. Lo limpia `TurnosViewModel.reintentar()`.
+     * Error **persistente** de lectura. El `catch` que lo llena es terminal y deja `turnos`,
+     * `bloqueos` y `resumen` vacíos: la pantalla muestra un cartel con "Reintentar" en vez de
+     * una grilla que mentiría 15 horas libres o un resumen que afirmaría "semana libre". Lo
+     * limpia `TurnosViewModel.reintentar()`, en cualquiera de las tres vistas.
      *
      * No hay error transitorio de escritura con snackbar: la única escritura de esta
      * pantalla es la de bloqueos, y su error se muestra inline en el diálogo

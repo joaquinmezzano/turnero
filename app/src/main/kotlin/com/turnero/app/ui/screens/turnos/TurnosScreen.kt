@@ -1,5 +1,7 @@
 package com.turnero.app.ui.screens.turnos
 
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +37,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -61,6 +66,7 @@ import com.turnero.app.ui.theme.contenidoSobreServicio
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 
 @Composable
@@ -73,10 +79,18 @@ fun TurnosRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    // "Atrás" desde un día abierto desde el resumen vuelve a la semana o al mes de origen,
+    // en vez de salir de la pantalla.
+    BackHandler(enabled = uiState.vista == VistaAgenda.DIA && uiState.vistaOrigen != null) {
+        viewModel.volverAlResumen()
+    }
+
     TurnosScreen(
         uiState = uiState,
-        onDiaAnterior = { viewModel.irDiaAnterior() },
-        onDiaSiguiente = { viewModel.irDiaSiguiente() },
+        onPeriodoAnterior = { viewModel.irPeriodoAnterior() },
+        onPeriodoSiguiente = { viewModel.irPeriodoSiguiente() },
+        onCambiarVista = { viewModel.cambiarVista(it) },
+        onAbrirDia = { viewModel.abrirDia(it) },
         onAbrirServicios = onAbrirServicios,
         onAbrirTurnoDetalle = onAbrirTurnoDetalle,
         onCrearTurno = onCrearTurno,
@@ -119,8 +133,10 @@ fun TurnosRoute(
 @Composable
 fun TurnosScreen(
     uiState: TurnosUiState,
-    onDiaAnterior: () -> Unit,
-    onDiaSiguiente: () -> Unit,
+    onPeriodoAnterior: () -> Unit,
+    onPeriodoSiguiente: () -> Unit,
+    onCambiarVista: (VistaAgenda) -> Unit,
+    onAbrirDia: (LocalDate) -> Unit,
     onAbrirServicios: () -> Unit,
     onAbrirTurnoDetalle: (UUID) -> Unit,
     onCrearTurno: (LocalDate, LocalTime) -> Unit,
@@ -129,71 +145,25 @@ fun TurnosScreen(
     onReintentar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var menuAbierto by remember { mutableStateOf(false) }
-    val proximaHoraLibre = uiState.proximaHoraLibre
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = { Text(text = uiState.fecha.format(FORMATO_FECHA)) },
-                navigationIcon = {
-                    IconButton(onClick = onDiaAnterior) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.turnos_anterior_desc),
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = onDiaSiguiente) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = stringResource(R.string.turnos_siguiente_desc),
-                        )
-                    }
-                    Box {
-                        IconButton(onClick = { menuAbierto = true }) {
-                            Icon(
-                                imageVector = Icons.Filled.MoreVert,
-                                contentDescription = stringResource(R.string.turnos_menu_desc),
-                            )
-                        }
-                        DropdownMenu(expanded = menuAbierto, onDismissRequest = { menuAbierto = false }) {
-                            DropdownMenuItem(
-                                text = { Text(text = stringResource(R.string.turnos_menu_servicios)) },
-                                onClick = {
-                                    menuAbierto = false
-                                    onAbrirServicios()
-                                },
-                            )
-                        }
-                    }
-                },
-            )
+            Column {
+                BarraSuperior(
+                    uiState = uiState,
+                    onPeriodoAnterior = onPeriodoAnterior,
+                    onPeriodoSiguiente = onPeriodoSiguiente,
+                    onAbrirServicios = onAbrirServicios,
+                )
+                SelectorVista(vista = uiState.vista, onCambiarVista = onCambiarVista)
+            }
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    // El guard es defensivo: con la hora nula el botón se ve deshabilitado.
-                    proximaHoraLibre?.let { onCrearTurno(uiState.fecha, it) }
-                },
-                containerColor = if (proximaHoraLibre != null) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                },
-                contentColor = if (proximaHoraLibre != null) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier.semantics {
-                    if (proximaHoraLibre == null) disabled()
-                },
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = stringResource(R.string.turnos_fab_desc),
+            // Semana y mes son resúmenes: se crea entrando al día.
+            if (uiState.vista == VistaAgenda.DIA) {
+                BotonCrearTurno(
+                    proximaHoraLibre = uiState.proximaHoraLibre,
+                    onCrear = { hora -> onCrearTurno(uiState.fecha, hora) },
                 )
             }
         },
@@ -201,17 +171,37 @@ fun TurnosScreen(
         // Scaffold interno no los vuelve a pedir.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
+        val sinContenido = when (uiState.vista) {
+            VistaAgenda.DIA -> uiState.turnos.isEmpty() && uiState.bloqueos.isEmpty()
+            VistaAgenda.SEMANA, VistaAgenda.MES -> uiState.resumen.isEmpty()
+        }
         when {
-            // Mientras carga el día nuevo no se pinta la grilla del anterior con la fecha
-            // nueva: el `cargando` se respeta y se muestra un indicador.
+            // Mientras carga el período nuevo no se pinta el anterior con la fecha nueva: el
+            // `cargando` se respeta y se muestra un indicador.
             uiState.cargando -> EstadoCargando(padding)
 
-            // Error de lectura sin turnos: la grilla no puede caer en "15 horas libres",
-            // que seria una afirmacion falsa. Va antes que la grilla y consulta
+            // Error de lectura sin datos: ni la grilla puede caer en "15 horas libres" ni el
+            // resumen en "semana libre", que serían afirmaciones falsas. Consulta
             // `errorCargaRes`, que el snackbar no borra, para que quede el cartel con
             // "Reintentar".
-            uiState.errorCargaRes != null && uiState.turnos.isEmpty() && uiState.bloqueos.isEmpty() ->
-                EstadoError(padding, onReintentar)
+            uiState.errorCargaRes != null && sinContenido -> EstadoError(padding, onReintentar)
+
+            uiState.vista == VistaAgenda.SEMANA -> SemanaResumen(
+                resumen = uiState.resumen,
+                hoy = uiState.hoy,
+                horasVentana = uiState.horasVentana,
+                contentPadding = padding,
+                onAbrirDia = onAbrirDia,
+            )
+
+            uiState.vista == VistaAgenda.MES -> MesCalendario(
+                fecha = uiState.fecha,
+                resumen = uiState.resumen,
+                hoy = uiState.hoy,
+                horasVentana = uiState.horasVentana,
+                contentPadding = padding,
+                onAbrirDia = onAbrirDia,
+            )
 
             else -> GrillaTurnos(
                 uiState = uiState,
@@ -222,6 +212,142 @@ fun TurnosScreen(
                 onEditarBloqueo = onEditarBloqueo,
             )
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BarraSuperior(
+    uiState: TurnosUiState,
+    onPeriodoAnterior: () -> Unit,
+    onPeriodoSiguiente: () -> Unit,
+    onAbrirServicios: () -> Unit,
+) {
+    var menuAbierto by remember { mutableStateOf(false) }
+    val (anteriorDesc, siguienteDesc) = when (uiState.vista) {
+        VistaAgenda.DIA -> R.string.turnos_anterior_desc to R.string.turnos_siguiente_desc
+        VistaAgenda.SEMANA -> R.string.turnos_semana_anterior_desc to R.string.turnos_semana_siguiente_desc
+        VistaAgenda.MES -> R.string.turnos_mes_anterior_desc to R.string.turnos_mes_siguiente_desc
+    }
+    TopAppBar(
+        title = { Text(text = tituloDe(uiState.vista, uiState.fecha)) },
+        navigationIcon = {
+            IconButton(onClick = onPeriodoAnterior) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(anteriorDesc),
+                )
+            }
+        },
+        actions = {
+            IconButton(onClick = onPeriodoSiguiente) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = stringResource(siguienteDesc),
+                )
+            }
+            Box {
+                IconButton(onClick = { menuAbierto = true }) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = stringResource(R.string.turnos_menu_desc),
+                    )
+                }
+                DropdownMenu(expanded = menuAbierto, onDismissRequest = { menuAbierto = false }) {
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.turnos_menu_servicios)) },
+                        onClick = {
+                            menuAbierto = false
+                            onAbrirServicios()
+                        },
+                    )
+                }
+            }
+        },
+    )
+}
+
+/**
+ * Título del período visible.
+ *
+ * - Día: `14/12/2026`.
+ * - Semana: `14 – 20 dic 2026`; si cruza de mes, `29 dic – 4 ene 2027`.
+ * - Mes: `diciembre 2026`.
+ *
+ * Los nombres de mes salen de `DateTimeFormatter` con el `Locale` del dispositivo; el
+ * separador del rango, de `strings.xml`.
+ */
+@Composable
+private fun tituloDe(vista: VistaAgenda, fecha: LocalDate): String {
+    val locale = Locale.getDefault()
+    return when (vista) {
+        VistaAgenda.DIA -> fecha.format(FORMATO_FECHA)
+        VistaAgenda.SEMANA -> {
+            val (lunes, domingo) = periodoDe(vista, fecha)
+            val patronInicio = if (lunes.month == domingo.month) "d" else "d MMM"
+            stringResource(
+                R.string.turnos_titulo_rango,
+                lunes.format(DateTimeFormatter.ofPattern(patronInicio, locale)),
+                domingo.format(DateTimeFormatter.ofPattern("d MMM yyyy", locale)),
+            )
+        }
+        VistaAgenda.MES -> fecha.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectorVista(vista: VistaAgenda, onCambiarVista: (VistaAgenda) -> Unit) {
+    val opciones = VistaAgenda.entries
+    SingleChoiceSegmentedButtonRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        opciones.forEachIndexed { indice, opcion ->
+            SegmentedButton(
+                selected = vista == opcion,
+                onClick = { onCambiarVista(opcion) },
+                shape = SegmentedButtonDefaults.itemShape(index = indice, count = opciones.size),
+            ) {
+                Text(stringResource(opcion.etiqueta()))
+            }
+        }
+    }
+}
+
+@StringRes
+private fun VistaAgenda.etiqueta(): Int = when (this) {
+    VistaAgenda.DIA -> R.string.turnos_vista_dia
+    VistaAgenda.SEMANA -> R.string.turnos_vista_semana
+    VistaAgenda.MES -> R.string.turnos_vista_mes
+}
+
+@Composable
+private fun BotonCrearTurno(proximaHoraLibre: LocalTime?, onCrear: (LocalTime) -> Unit) {
+    FloatingActionButton(
+        onClick = {
+            // El guard es defensivo: con la hora nula el botón se ve deshabilitado.
+            proximaHoraLibre?.let(onCrear)
+        },
+        containerColor = if (proximaHoraLibre != null) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        contentColor = if (proximaHoraLibre != null) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        modifier = Modifier.semantics {
+            if (proximaHoraLibre == null) disabled()
+        },
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Add,
+            contentDescription = stringResource(R.string.turnos_fab_desc),
+        )
     }
 }
 
@@ -521,7 +647,7 @@ private fun BloqueoConFila.rotuloAccion(): String = stringResource(
     horaFin.format(FORMATO_HORA),
 )
 
-@androidx.annotation.StringRes
+@StringRes
 private fun EstadoTurno.aNombreEstado(): Int = when (this) {
     EstadoTurno.PENDIENTE -> R.string.estado_turno_pendiente
     EstadoTurno.CONFIRMADO -> R.string.estado_turno_confirmado

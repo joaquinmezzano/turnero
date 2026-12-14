@@ -3,12 +3,15 @@ package com.turnero.app.ui.screens.turnos
 import app.cash.turbine.test
 import com.turnero.app.R
 import com.turnero.app.domain.model.ErrorBloqueo
+import com.turnero.app.domain.model.EstadoTurno
+import com.turnero.app.domain.model.VENTANA_POR_DEFECTO
 import com.turnero.app.domain.usecase.ActualizarBloqueoUseCase
 import com.turnero.app.domain.usecase.CrearBloqueoUseCase
 import com.turnero.app.domain.usecase.EliminarBloqueoUseCase
 import com.turnero.app.domain.usecase.ObtenerAgendaDiaUseCase
 import com.turnero.app.domain.usecase.ObtenerBloqueosDelDiaUseCase
 import com.turnero.app.domain.usecase.ObtenerClientesUseCase
+import com.turnero.app.domain.usecase.ObtenerOcupacionUseCase
 import com.turnero.app.testing.COLOR_BASE
 import com.turnero.app.testing.FECHA_BASE
 import com.turnero.app.testing.FakeBloqueoRepository
@@ -17,6 +20,7 @@ import com.turnero.app.testing.FakeClockProvider
 import com.turnero.app.testing.FakeTurnoRepository
 import com.turnero.app.testing.FakeZonaHorariaProvider
 import com.turnero.app.testing.MainDispatcherRule
+import com.turnero.app.testing.ZONA_BASE
 import com.turnero.app.testing.bloqueo
 import com.turnero.app.testing.cliente
 import com.turnero.app.testing.instanteDeTurno
@@ -31,6 +35,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.RegisterExtension
+import java.time.LocalDate
 import java.time.LocalTime
 import java.util.UUID
 
@@ -66,6 +71,7 @@ class TurnosViewModelTest {
         obtenerAgendaDia = ObtenerAgendaDiaUseCase(turnos, zona),
         obtenerBloqueosDelDia = ObtenerBloqueosDelDiaUseCase(bloqueos, zona),
         obtenerClientes = ObtenerClientesUseCase(clientes),
+        obtenerOcupacion = ObtenerOcupacionUseCase(turnos, bloqueos, zona, VENTANA_POR_DEFECTO),
         crearBloqueoUseCase = CrearBloqueoUseCase(bloqueos, reloj, zona),
         actualizarBloqueoUseCase = ActualizarBloqueoUseCase(bloqueos, reloj, zona),
         eliminarBloqueoUseCase = EliminarBloqueoUseCase(bloqueos, reloj),
@@ -160,7 +166,7 @@ class TurnosViewModelTest {
             advanceUntilIdle()
             val fechaOriginal = vm.uiState.value.fecha
 
-            vm.irDiaSiguiente()
+            vm.irPeriodoSiguiente()
             advanceUntilIdle()
 
             assertEquals(fechaOriginal.plusDays(1), vm.uiState.value.fecha)
@@ -175,7 +181,7 @@ class TurnosViewModelTest {
             advanceUntilIdle()
             assertEquals(1, turnos.coleccionesActivas)
 
-            vm.irDiaSiguiente()
+            vm.irPeriodoSiguiente()
             advanceUntilIdle()
 
             // Sin el `cargaJob?.cancel()` del ViewModel, el combine del día anterior
@@ -404,7 +410,7 @@ class TurnosViewModelTest {
             val vm = viewModel()
             advanceUntilIdle()
 
-            vm.irDiaAnterior()
+            vm.irPeriodoAnterior()
             agendaVacia()
             advanceUntilIdle()
 
@@ -554,6 +560,236 @@ class TurnosViewModelTest {
             assertTrue(bloqueos.vivos().isEmpty())
             assertNull(vm.uiState.value.dialogo)
         }
+
+    // ---------------------------------------------------------------- semana y mes
+
+    @Test
+    fun `cambiar a semana pide de lunes a domingo`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            // Miércoles 18/03: la semana es del lunes 16 al domingo 22.
+            reloj.instante = instanteDeTurno(hora = 10, dia = 18)
+            agendaVacia()
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            vm.cambiarVista(VistaAgenda.SEMANA)
+            resumenVacio()
+            advanceUntilIdle()
+
+            val esperado = inicioDe(LocalDate.of(2026, 3, 16)) to inicioDe(LocalDate.of(2026, 3, 23))
+            assertEquals(esperado, turnos.rangos.last())
+            assertEquals(esperado, bloqueos.rangos.last())
+            val estado = vm.uiState.value
+            assertEquals(VistaAgenda.SEMANA, estado.vista)
+            assertEquals((16..22).map { LocalDate.of(2026, 3, it) }, estado.resumen.map { it.fecha })
+            assertFalse(estado.cargando)
+        }
+
+    @Test
+    fun `cambiar a mes pide del primero al ultimo dia`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 10, dia = 18)
+            agendaVacia()
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            vm.cambiarVista(VistaAgenda.MES)
+            resumenVacio()
+            advanceUntilIdle()
+
+            assertEquals(
+                inicioDe(LocalDate.of(2026, 3, 1)) to inicioDe(LocalDate.of(2026, 4, 1)),
+                turnos.rangos.last(),
+            )
+            assertEquals(31, vm.uiState.value.resumen.size)
+            // La fecha ancla se conserva al cambiar de vista.
+            assertEquals(LocalDate.of(2026, 3, 18), vm.uiState.value.fecha)
+        }
+
+    @Test
+    fun `las flechas mueven un dia, una semana o un mes segun la vista`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 10, dia = 18)
+            agendaVacia()
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            vm.irPeriodoSiguiente()
+            assertEquals(LocalDate.of(2026, 3, 19), vm.uiState.value.fecha)
+
+            vm.cambiarVista(VistaAgenda.SEMANA)
+            vm.irPeriodoSiguiente()
+            assertEquals(LocalDate.of(2026, 3, 26), vm.uiState.value.fecha)
+            vm.irPeriodoAnterior()
+            assertEquals(LocalDate.of(2026, 3, 19), vm.uiState.value.fecha)
+
+            vm.cambiarVista(VistaAgenda.MES)
+            vm.irPeriodoAnterior()
+            assertEquals(LocalDate.of(2026, 2, 19), vm.uiState.value.fecha)
+        }
+
+    @Test
+    fun `el mes siguiente al 31 de enero es febrero`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 10, dia = 31, mes = 1)
+            agendaVacia()
+            val vm = viewModel()
+            advanceUntilIdle()
+            vm.cambiarVista(VistaAgenda.MES)
+
+            vm.irPeriodoSiguiente()
+            resumenVacio()
+            advanceUntilIdle()
+
+            assertEquals(LocalDate.of(2026, 2, 28), vm.uiState.value.fecha)
+            assertEquals(
+                inicioDe(LocalDate.of(2026, 2, 1)) to inicioDe(LocalDate.of(2026, 3, 1)),
+                turnos.rangos.last(),
+            )
+            assertEquals(28, vm.uiState.value.resumen.size)
+        }
+
+    @Test
+    fun `abrir un dia desde el resumen guarda el origen y volver lo restaura con la misma fecha`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 10, dia = 18)
+            agendaVacia()
+            val vm = viewModel()
+            advanceUntilIdle()
+            vm.cambiarVista(VistaAgenda.SEMANA)
+            resumenVacio()
+            advanceUntilIdle()
+
+            vm.abrirDia(LocalDate.of(2026, 3, 20))
+            agendaVacia()
+            advanceUntilIdle()
+
+            assertEquals(VistaAgenda.DIA, vm.uiState.value.vista)
+            assertEquals(VistaAgenda.SEMANA, vm.uiState.value.vistaOrigen)
+            assertEquals(LocalDate.of(2026, 3, 20), vm.uiState.value.fecha)
+            assertTrue(vm.uiState.value.resumen.isEmpty())
+
+            vm.volverAlResumen()
+            resumenVacio()
+            advanceUntilIdle()
+
+            assertEquals(VistaAgenda.SEMANA, vm.uiState.value.vista)
+            assertNull(vm.uiState.value.vistaOrigen)
+            assertEquals(LocalDate.of(2026, 3, 20), vm.uiState.value.fecha)
+            assertEquals(7, vm.uiState.value.resumen.size)
+        }
+
+    @Test
+    fun `volver al resumen sin origen no hace nada`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            agendaVacia()
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            vm.volverAlResumen()
+
+            assertEquals(VistaAgenda.DIA, vm.uiState.value.vista)
+            assertFalse(vm.uiState.value.cargando)
+        }
+
+    @Test
+    fun `cambiar de vista cancela la coleccion anterior`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            agendaVacia()
+            val vm = viewModel()
+            advanceUntilIdle()
+            assertEquals(1, turnos.coleccionesActivas)
+            assertEquals(1, bloqueos.coleccionesActivas)
+
+            vm.cambiarVista(VistaAgenda.SEMANA)
+            resumenVacio()
+            advanceUntilIdle()
+
+            // Sin el `cargaJob?.cancel()`, la agenda del día seguiría viva junto al resumen.
+            assertEquals(1, turnos.coleccionesActivas)
+            assertEquals(1, bloqueos.coleccionesActivas)
+
+            vm.cambiarVista(VistaAgenda.MES)
+            resumenVacio()
+            advanceUntilIdle()
+
+            assertEquals(1, turnos.coleccionesActivas)
+            assertEquals(1, bloqueos.coleccionesActivas)
+        }
+
+    @Test
+    fun `un error en el resumen deja el cartel y el resumen vacio`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            agendaVacia()
+            val vm = viewModel()
+            advanceUntilIdle()
+            vm.cambiarVista(VistaAgenda.SEMANA)
+            resumenVacio()
+            advanceUntilIdle()
+            assertEquals(7, vm.uiState.value.resumen.size)
+
+            turnos.fallarLectura(RuntimeException("sqlite"))
+            advanceUntilIdle()
+
+            // Un resumen vacío sin error afirmaría "semana libre".
+            assertTrue(vm.uiState.value.resumen.isEmpty())
+            assertEquals(R.string.error_generico, vm.uiState.value.errorCargaRes)
+
+            resumenVacio()
+            vm.reintentar()
+            advanceUntilIdle()
+
+            assertNull(vm.uiState.value.errorCargaRes)
+            assertEquals(7, vm.uiState.value.resumen.size)
+        }
+
+    @Test
+    fun `salir de la vista dia descarta el dialogo de bloqueo`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 8)
+            agendaVacia()
+            val vm = viewModel()
+            advanceUntilIdle()
+            vm.abrirNuevoBloqueo(LocalTime.of(15, 0))
+
+            vm.cambiarVista(VistaAgenda.SEMANA)
+
+            assertNull(vm.uiState.value.dialogo)
+        }
+
+    @Test
+    fun `la proxima hora libre no cambia con la regla de ocupacion compartida`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            // No regresión: `proximaHoraLibre` pasó a usar `filasOcupadas` de `domain`.
+            // 08:00 de 120 min tapa 08 y 09, el bloqueo tapa 10, el cancelado de las 11 no
+            // tapa nada y el bloqueo que viene de ayer termina antes de la ventana.
+            reloj.instante = instanteDeTurno(hora = 7)
+            clientes.emitir(emptyList())
+            turnos.emitirDelDia(
+                listOf(
+                    turno(inicio = instanteDeTurno(hora = 8), duracionMin = 120),
+                    turno(inicio = instanteDeTurno(hora = 11), duracionMin = 60, estado = EstadoTurno.CANCELADO),
+                ),
+            )
+            bloqueos.emitirDelDia(
+                listOf(
+                    bloqueo(inicio = instanteDeTurno(hora = 22, dia = 15), fin = instanteDeTurno(hora = 8)),
+                    bloqueo(inicio = instanteDeTurno(hora = 10), fin = instanteDeTurno(hora = 11)),
+                ),
+            )
+
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            assertEquals(LocalTime.of(11, 0), vm.uiState.value.proximaHoraLibre)
+        }
+
+    private suspend fun resumenVacio() {
+        turnos.emitirDelDia(emptyList())
+        bloqueos.emitirDelDia(emptyList())
+    }
+
+    private fun inicioDe(fecha: LocalDate) = fecha.atStartOfDay(ZONA_BASE).toInstant()
 
     private suspend fun agendaVacia() {
         clientes.emitir(emptyList())
