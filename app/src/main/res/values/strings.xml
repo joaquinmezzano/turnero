@@ -5,6 +5,7 @@
     <!-- Barra inferior. -->
     <string name="nav_turnos">Turnos</string>
     <string name="nav_clientes">Clientes</string>
+    <string name="nav_buscar">Buscar</string>
 
     <!-- Listado de clientes -->
     <string name="clientes_title">Clientes</string>
@@ -272,6 +273,22 @@
     <string name="ajustes_alarmas_activar">Permitir alarmas exactas</string>
     <string name="ajustes_error_carga">No se pudieron cargar los ajustes. Intentá de nuevo en un momento.</string>
     <string name="ajustes_error_guardar">No se pudo guardar la anticipación. Intentá de nuevo.</string>
+
+    <!-- Slice 9: búsqueda y filtros -->
+    <string name="busqueda_titulo">Buscar turnos</string>
+    <string name="busqueda_texto_placeholder">Nombre del cliente</string>
+    <string name="busqueda_borrar_texto">Borrar la búsqueda</string>
+    <string name="busqueda_periodo_proximos">Próximos</string>
+    <string name="busqueda_periodo_pasados">Pasados</string>
+    <string name="busqueda_periodo_todos">Todos</string>
+    <string name="busqueda_periodo_rango">Elegir fechas</string>
+    <string name="busqueda_periodo_rango_elegido">%1$s – %2$s</string>
+    <string name="busqueda_servicio_todos">Todos los servicios</string>
+    <string name="busqueda_limpiar">Limpiar filtros</string>
+    <string name="busqueda_sin_resultados">No hay turnos que coincidan con la búsqueda.</string>
+    <string name="busqueda_error">No se pudo hacer la búsqueda. Intentá de nuevo.</string>
+    <!-- "Corte · 14 dic 2026 · 10:00" -->
+    <string name="busqueda_resultado_detalle">%1$s · %2$s · %3$s</string>
 
     <!-- Slice 8: contacto con el cliente -->
     <string name="contacto_llamar">Llamar</string>

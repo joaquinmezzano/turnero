@@ -1,5 +1,6 @@
 package com.turnero.app.testing
 
+import com.turnero.app.domain.busqueda.TurnoEncontrado
 import com.turnero.app.domain.model.ErrorTurno
 import com.turnero.app.domain.model.EstadoTurno
 import com.turnero.app.domain.model.EstadisticasCliente
@@ -173,6 +174,56 @@ class FakeTurnoRepository : TurnoRepository {
         consultaDeEstadisticas.receiveAsFlow()
             .onStart { empezar() }
             .onCompletion { coleccionesActivas-- }
+
+    /**
+     * Nombres de cliente para la búsqueda. El falso no tiene tabla de clientes; sin registrar,
+     * el nombre es "Cliente".
+     */
+    private val clientesProyectados = mutableMapOf<UUID, String>()
+
+    fun proyectarCliente(clienteId: UUID, nombre: String) {
+        clientesProyectados[clienteId] = nombre
+    }
+
+    /**
+     * Fuente de [observarBusqueda]: emite cada vez que cambia. Aplica en memoria los mismos
+     * filtros que el SQL (rango semiabierto, servicio, estados) y el mismo orden ascendente.
+     */
+    val cambiosBusqueda = MutableStateFlow(0)
+
+    /** Fallo forzado de [observarBusqueda]. `null` = funciona. */
+    var falloBusqueda: Throwable? = null
+
+    /** Último pedido de búsqueda: `(desde, hasta, servicioId, estados)`. */
+    var ultimaBusqueda: List<Any?>? = null
+        private set
+
+    override fun observarBusqueda(
+        desde: Instant?,
+        hasta: Instant?,
+        servicioId: UUID?,
+        estados: Set<EstadoTurno>,
+    ): Flow<List<TurnoEncontrado>> {
+        ultimaBusqueda = listOf(desde, hasta, servicioId, estados)
+        return cambiosBusqueda.map {
+            falloBusqueda?.let { throw it }
+            vivos()
+                .filter { t -> desde == null || t.inicio >= desde }
+                .filter { t -> hasta == null || t.inicio < hasta }
+                .filter { t -> servicioId == null || t.servicioId == servicioId }
+                .filter { t -> t.estado in estados }
+                .sortedBy { t -> t.inicio }
+                .map { t ->
+                    val servicio = serviciosProyectados[t.servicioId] ?: servicioPorDefecto
+                    TurnoEncontrado(
+                        turno = t,
+                        clienteNombre = clientesProyectados[t.clienteId] ?: "Cliente",
+                        servicioNombre = servicio.nombre,
+                        servicioColor = servicio.color,
+                    )
+                }
+        }
+    }
 
     override fun observarParaRecordatorios(desde: Instant, hasta: Instant): Flow<List<TurnoParaRecordatorio>> {
         rangosRecordatorios += desde to hasta

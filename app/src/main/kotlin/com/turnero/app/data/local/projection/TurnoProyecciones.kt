@@ -67,3 +67,24 @@ data class TurnoRecordatorioFila(
     val clienteNombre: String,
     val servicioNombre: String,
 )
+
+/**
+ * Fila de la búsqueda de turnos: el turno completo más los nombres de cliente y servicio y el
+ * color del servicio. Los `JOIN` no filtran `deletedAt` de clientes ni servicios (ver el KDoc
+ * de `TurnoDao.observarBusqueda`).
+ */
+data class TurnoBusquedaFila(
+    val id: UUID,
+    val clienteId: UUID,
+    val servicioId: UUID,
+    val inicio: Instant,
+    val duracionMin: Int,
+    val estado: EstadoTurno,
+    val notas: String?,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+    val deletedAt: Instant?,
+    val clienteNombre: String,
+    val servicioNombre: String,
+    val servicioColor: Int?,
+)

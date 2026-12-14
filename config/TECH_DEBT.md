@@ -761,3 +761,29 @@ test que verifique el URI de `wa.me`, el `smsto:` ni los extras del email.
 
 **Disparador.** El próximo cambio en `ContactIntents`: agregar un test instrumentado que
 compare `intent.data` y los extras, o Robolectric si entra al proyecto.
+
+---
+
+## Slice 9 — Búsqueda y filtros
+
+### La búsqueda por texto trae las filas a Kotlin
+
+**Qué.** El filtro por nombre de cliente se aplica después de la consulta, sobre todas las
+filas del período. Con "Todos" y sin otros filtros eso es la tabla entera de turnos.
+
+**Por qué se puede postergar.** Un profesional individual acumula miles de turnos en años, no
+millones; la lista es `LazyColumn` y Room corre la consulta fuera del hilo principal.
+
+**Disparador.** Búsquedas que tardan más de ~100 ms, o más de ~20 000 turnos. El arreglo es
+una columna `nombreNormalizado` en `clientes` (con migración) y un `LIKE` sobre ella, más un
+`LIMIT` con paginación.
+
+---
+
+### "Próximos" y "Pasados" no se corren con el reloj
+
+**Qué.** El `ahora` se toma al armar la consulta. Con la pantalla abierta, un turno que ya
+pasó sigue en "Próximos" hasta el próximo cambio de filtro o de datos.
+
+**Disparador.** Que alguien deje la búsqueda abierta durante horas y lo note; se resuelve
+re-emitiendo el filtro con un tick por minuto.

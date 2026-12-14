@@ -16,6 +16,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.turnero.app.ui.screens.ajustes.AjustesRoute
+import com.turnero.app.ui.screens.busqueda.BusquedaRoute
 import com.turnero.app.ui.screens.clientes.ClienteDetalleRoute
 import com.turnero.app.ui.screens.clientes.ClientesRoute
 import com.turnero.app.ui.screens.horarios.HorariosRoute
@@ -83,6 +84,9 @@ fun TurneroNavGraph(
             ClientesRoute(
                 onAbrirFicha = { clienteId -> navController.navigate(ClienteDetalle(clienteId)) },
             )
+        }
+        composable<Busqueda> {
+            BusquedaRoute(onAbrirTurno = { turnoId -> navController.navigate(TurnoDetalle(turnoId)) })
         }
         composable<ClienteDetalle> {
             // El id viaja en el argumento de la ruta y lo lee el ViewModel del
