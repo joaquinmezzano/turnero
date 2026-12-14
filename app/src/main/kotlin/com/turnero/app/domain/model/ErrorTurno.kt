@@ -22,6 +22,14 @@ sealed class ErrorTurno : Exception() {
     /** Hay otro turno vivo que ocupa el mismo horario en un estado que lo bloquea. */
     data object Solapamiento : ErrorTurno()
 
+    /**
+     * El horario cae dentro de un bloqueo vivo.
+     *
+     * No se reusa [Solapamiento] porque la UI tiene que poder decir "ese horario esta
+     * bloqueado" y no "hay otro turno": son dos causas distintas y la accion a tomar tambien.
+     */
+    data object HorarioBloqueado : ErrorTurno()
+
     /** El inicio ya paso: no se agenda en el pasado. */
     data object EnElPasado : ErrorTurno()
 

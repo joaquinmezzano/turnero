@@ -1,7 +1,7 @@
 # Slice 4 — Agenda día y bloqueos: diseño
 
-Estado: aprobado. Implementación pendiente.
-Fecha: 2026-10-28.
+Estado: implementado (rama `slice-4`).
+Fecha: 2026-10-28. Implementación cerrada: 2026-12-14.
 
 Este slice convierte la grilla de horas del Slice 3 en una **agenda del día** con bloqueos:
 el profesional ve turnos y franjas bloqueadas juntos, puede bloquear un rango de horas o días
@@ -319,9 +319,15 @@ Queda anotado como deuda menor.
 
 ### Deuda del snackbar
 
-Se paga la deuda registrada en `config/TECH_DEBT.md`: el `SnackbarHost` se mueve a un `Box`
-raíz por encima del contenido y de los diálogos. Este slice es el primer flujo que puede dejar
-un diálogo abierto mientras llega un error de escritura.
+**Corrección durante la implementación.** El plan original era pagar la deuda moviendo el
+`SnackbarHost` a un `Box` raíz. No alcanza: un `AlertDialog` se dibuja en una ventana propia,
+así que cualquier snackbar de la pantalla queda debajo de su scrim.
+
+Lo que se hizo: los errores de escritura de bloqueos se muestran **inline en el diálogo**, que
+no se cierra ante un error, y `TurnosScreen` no tiene snackbar (no tenía ningún error
+transitorio que mostrar). El estado del diálogo vive en `TurnosViewModel`
+(`TurnosUiState.dialogo`), con una guarda `guardando` contra el doble toque. La deuda de
+`ServiciosRoute` sigue abierta en `config/TECH_DEBT.md`.
 
 ---
 

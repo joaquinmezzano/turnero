@@ -3,6 +3,7 @@ package com.turnero.app.di
 import android.content.Context
 import androidx.room.Room
 import com.turnero.app.data.local.TurneroDatabase
+import com.turnero.app.data.local.dao.BloqueoDao
 import com.turnero.app.data.local.dao.ClienteDao
 import com.turnero.app.data.local.dao.ServicioDao
 import com.turnero.app.data.local.dao.TurnoDao
@@ -18,7 +19,7 @@ import javax.inject.Singleton
 object DatabaseModule {
 
     /**
-     * Sin `fallbackToDestructiveMigration()`, a propósito, y la versión 3 lo confirma.
+     * Sin `fallbackToDestructiveMigration()`, a propósito, y la versión 4 lo confirma.
      *
      * Con la opción, Room borra la base entera y la vuelve a crear cuando no encuentra
      * una `Migration` que sepa llevar de la versión instalada a la del código. Para una
@@ -27,10 +28,10 @@ object DatabaseModule {
      * desarrollo, y un crash se arregla; una base vacía se reporta como "la app me borró
      * todo".
      *
-     * La versión 2 → 3 no lleva `Migration` a propósito, y acá está el porqué: ni la v1 ni
-     * la v2 salieron a un dispositivo (ver el KDoc de `TurneroDatabase`). El día que se
-     * publique la primera versión real, este mismo punto es el que tiene que recibir la
-     * `Migration` correspondiente, escrita contra el `3.json` de `app/schemas/`.
+     * La versión 3 → 4 no lleva `Migration` a propósito, y acá está el porqué: ninguna
+     * versión anterior salió a un dispositivo (ver el KDoc de `TurneroDatabase`). El día que
+     * se publique la primera versión real, este mismo punto es el que tiene que recibir la
+     * `Migration` correspondiente, escrita contra el `4.json` de `app/schemas/`.
      */
     @Provides
     @Singleton
@@ -45,4 +46,7 @@ object DatabaseModule {
 
     @Provides
     fun provideTurnoDao(database: TurneroDatabase): TurnoDao = database.turnoDao()
+
+    @Provides
+    fun provideBloqueoDao(database: TurneroDatabase): BloqueoDao = database.bloqueoDao()
 }

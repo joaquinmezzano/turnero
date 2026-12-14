@@ -3,15 +3,16 @@ package com.turnero.app.data.repository
 import androidx.room.withTransaction
 import com.turnero.app.core.result.capturandoErrores
 import com.turnero.app.data.local.TurneroDatabase
+import com.turnero.app.data.local.dao.BloqueoDao
 import com.turnero.app.data.local.dao.TurnoDao
 import com.turnero.app.data.mapper.toDomain
 import com.turnero.app.data.mapper.toEntity
-import com.turnero.app.domain.model.ESTADOS_QUE_BLOQUEAN
 import com.turnero.app.domain.model.ErrorTurno
 import com.turnero.app.domain.model.EstadoTurno
 import com.turnero.app.domain.model.EstadisticasCliente
 import com.turnero.app.domain.model.Turno
 import com.turnero.app.domain.model.TurnoConServicio
+import com.turnero.app.domain.model.bloqueaHorario
 import com.turnero.app.domain.model.fin
 import com.turnero.app.domain.repository.TurnoRepository
 import kotlinx.coroutines.flow.Flow
@@ -39,6 +40,7 @@ import javax.inject.Inject
  */
 class TurnoRepositoryImpl @Inject constructor(
     private val dao: TurnoDao,
+    private val bloqueoDao: BloqueoDao,
     private val db: TurneroDatabase,
 ) : TurnoRepository {
 
@@ -83,7 +85,7 @@ class TurnoRepositoryImpl @Inject constructor(
         // cerrar. Lanzar adentro revierte todo, y `capturandoErrores` lo convierte en
         // `Result.failure`.
         db.withTransaction {
-            if (!hayHueco(turno, excluirId = null)) throw ErrorTurno.Solapamiento
+            chequearHueco(turno, excluirId = null)
             check(dao.insertar(turno.toEntity()) != -1L) {
                 "Room no pudo insertar el turno ${turno.id}"
             }
@@ -91,11 +93,22 @@ class TurnoRepositoryImpl @Inject constructor(
         turno.id
     }
 
+    /**
+     * Edicion completa, con el chequeo de hueco **solo si el turno resultante bloquea**.
+     *
+     * Un turno `CANCELADO` o `AUSENTE` no ocupa su franja (ver [bloqueaHorario]), asi que no
+     * tiene contra que chocar: editarle las notas a un cancelado que cae dentro de un bloqueo
+     * no puede fallar con `HorarioBloqueado`. Se mira el estado **resultante** y no el
+     * anterior: si la edicion lo devuelve a un estado bloqueante, se chequea igual que en
+     * [crear]. La re-validacion al revivirlo por [cambiarEstado] no depende de esto.
+     */
     override suspend fun actualizar(turno: Turno): Result<Unit> = capturandoErrores {
         // Excluir al propio turno no es un detalle: sin eso, un turno se solaparia consigo
         // mismo y no se podrian editar ni sus notas ni su hora sin cambiar de cliente.
         db.withTransaction {
-            if (!hayHueco(turno, excluirId = turno.id)) throw ErrorTurno.Solapamiento
+            if (bloqueaHorario(turno.estado)) {
+                chequearHueco(turno, excluirId = turno.id)
+            }
             if (dao.actualizar(
                     id = turno.id,
                     clienteId = turno.clienteId,
@@ -129,10 +142,10 @@ class TurnoRepositoryImpl @Inject constructor(
             db.withTransaction {
                 val actual = dao.obtenerPorId(id)?.toDomain() ?: throw ErrorTurno.NoExiste
 
-                val bloqueaba = actual.estado.name in NOMBRES_DE_LOS_QUE_BLOQUEAN
-                val vaABloquear = estado.name in NOMBRES_DE_LOS_QUE_BLOQUEAN
-                if (!bloqueaba && vaABloquear && !hayHueco(actual, excluirId = id)) {
-                    throw ErrorTurno.Solapamiento
+                val bloqueaba = actual.estado.name in NOMBRES_DE_LOS_ESTADOS_QUE_BLOQUEAN
+                val vaABloquear = estado.name in NOMBRES_DE_LOS_ESTADOS_QUE_BLOQUEAN
+                if (!bloqueaba && vaABloquear) {
+                    chequearHueco(actual, excluirId = id)
                 }
 
                 if (dao.cambiarEstado(id, estado, momento) == 0) throw ErrorTurno.NoExiste
@@ -144,27 +157,30 @@ class TurnoRepositoryImpl @Inject constructor(
     }
 
     /**
-     * `true` si el horario del turno esta libre en el rango que ocupa.
+     * Falla si el horario del turno no esta libre en el rango que ocupa.
      *
-     * **Solo se llama dentro de `withTransaction`.** Si se usara suelta, el chequeo y el
-     * `insertar` de al lado serian dos consultas separadas y un doble toque guardaria dos
-     * turnos en la misma hora.
+     * Primero chequea turnos bloqueantes y despues bloqueos: si hubiera ambos, el mensaje que
+     * gana es "hay otro turno". El bloqueo se chequea **sin excluir ningun id** porque un
+     * bloqueo nunca comparte id con un turno.
+     *
+     * **Solo se llama dentro de `withTransaction`.** Si se usara suelta, el chequeo y la
+     * escritura de al lado serian dos consultas separadas y un doble toque guardaria dos
+     * turnos (o un turno y un bloqueo) en la misma hora.
      */
-    private suspend fun hayHueco(turno: Turno, excluirId: UUID?): Boolean =
-        dao.obtenerQueSolapan(
+    private suspend fun chequearHueco(turno: Turno, excluirId: UUID?) {
+        val turnos = dao.obtenerQueSolapan(
             desde = turno.inicio,
             hasta = turno.fin(),
             excluirId = excluirId,
-            estados = NOMBRES_DE_LOS_QUE_BLOQUEAN,
-        ).isEmpty()
+            estados = NOMBRES_DE_LOS_ESTADOS_QUE_BLOQUEAN,
+        )
+        if (turnos.isNotEmpty()) throw ErrorTurno.Solapamiento
 
-    private companion object {
-        /**
-         * Los estados bloqueantes viajan como nombres porque `estado` es TEXT en la base.
-         *
-         * Se calcula una sola vez: el conjunto no cambia en ejecucion, y la query lo
-         * necesita en cada llamada.
-         */
-        val NOMBRES_DE_LOS_QUE_BLOQUEAN: List<String> = ESTADOS_QUE_BLOQUEAN.map { it.name }
+        val bloqueos = bloqueoDao.obtenerQueSolapan(
+            desde = turno.inicio,
+            hasta = turno.fin(),
+            excluirId = null,
+        )
+        if (bloqueos.isNotEmpty()) throw ErrorTurno.HorarioBloqueado
     }
 }

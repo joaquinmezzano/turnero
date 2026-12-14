@@ -2,14 +2,22 @@ package com.turnero.app.ui.screens.turnos
 
 import app.cash.turbine.test
 import com.turnero.app.R
+import com.turnero.app.domain.model.ErrorBloqueo
+import com.turnero.app.domain.usecase.ActualizarBloqueoUseCase
+import com.turnero.app.domain.usecase.CrearBloqueoUseCase
+import com.turnero.app.domain.usecase.EliminarBloqueoUseCase
 import com.turnero.app.domain.usecase.ObtenerAgendaDiaUseCase
+import com.turnero.app.domain.usecase.ObtenerBloqueosDelDiaUseCase
 import com.turnero.app.domain.usecase.ObtenerClientesUseCase
 import com.turnero.app.testing.COLOR_BASE
+import com.turnero.app.testing.FECHA_BASE
+import com.turnero.app.testing.FakeBloqueoRepository
 import com.turnero.app.testing.FakeClienteRepository
 import com.turnero.app.testing.FakeClockProvider
 import com.turnero.app.testing.FakeTurnoRepository
 import com.turnero.app.testing.FakeZonaHorariaProvider
 import com.turnero.app.testing.MainDispatcherRule
+import com.turnero.app.testing.bloqueo
 import com.turnero.app.testing.cliente
 import com.turnero.app.testing.instanteDeTurno
 import com.turnero.app.testing.turno
@@ -17,6 +25,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -38,6 +48,7 @@ class TurnosViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private lateinit var turnos: FakeTurnoRepository
+    private lateinit var bloqueos: FakeBloqueoRepository
     private lateinit var clientes: FakeClienteRepository
     private lateinit var reloj: FakeClockProvider
     private lateinit var zona: FakeZonaHorariaProvider
@@ -45,6 +56,7 @@ class TurnosViewModelTest {
     @BeforeEach
     fun crearFakes() {
         turnos = FakeTurnoRepository()
+        bloqueos = FakeBloqueoRepository()
         clientes = FakeClienteRepository()
         reloj = FakeClockProvider()
         zona = FakeZonaHorariaProvider()
@@ -52,7 +64,11 @@ class TurnosViewModelTest {
 
     private fun viewModel(): TurnosViewModel = TurnosViewModel(
         obtenerAgendaDia = ObtenerAgendaDiaUseCase(turnos, zona),
+        obtenerBloqueosDelDia = ObtenerBloqueosDelDiaUseCase(bloqueos, zona),
         obtenerClientes = ObtenerClientesUseCase(clientes),
+        crearBloqueoUseCase = CrearBloqueoUseCase(bloqueos, reloj, zona),
+        actualizarBloqueoUseCase = ActualizarBloqueoUseCase(bloqueos, reloj, zona),
+        eliminarBloqueoUseCase = EliminarBloqueoUseCase(bloqueos, reloj),
         zonaHoraria = zona,
         clock = reloj,
     )
@@ -88,6 +104,7 @@ class TurnosViewModelTest {
             )
             turnos.guardar(turno10)
             turnos.emitirDelDia(listOf(turno10))
+            bloqueos.emitirDelDia(emptyList())
 
             val vm = viewModel()
             advanceUntilIdle()
@@ -127,6 +144,7 @@ class TurnosViewModelTest {
             )
             turnos.guardar(turno90)
             turnos.emitirDelDia(listOf(turno90))
+            bloqueos.emitirDelDia(emptyList())
 
             val vm = viewModel()
             advanceUntilIdle()
@@ -137,6 +155,7 @@ class TurnosViewModelTest {
     @Test
     fun `ir al dia siguiente recarga la grilla para esa fecha`() =
         runTest(mainDispatcherRule.testDispatcher) {
+            bloqueos.emitirDelDia(emptyList())
             val vm = viewModel()
             advanceUntilIdle()
             val fechaOriginal = vm.uiState.value.fecha
@@ -151,6 +170,7 @@ class TurnosViewModelTest {
     @Test
     fun `cambiar de dia cancela la coleccion del dia anterior`() =
         runTest(mainDispatcherRule.testDispatcher) {
+            bloqueos.emitirDelDia(emptyList())
             val vm = viewModel()
             advanceUntilIdle()
             assertEquals(1, turnos.coleccionesActivas)
@@ -180,6 +200,7 @@ class TurnosViewModelTest {
             )
             turnos.guardar(turno30)
             turnos.emitirDelDia(listOf(turno30))
+            bloqueos.emitirDelDia(emptyList())
 
             val vm = viewModel()
             advanceUntilIdle()
@@ -191,24 +212,20 @@ class TurnosViewModelTest {
         }
 
     @Test
-    fun `un error de carga deja la grilla vacia y el cartel no lo borra el snackbar`() =
+    fun `un error de carga deja la grilla vacia con el cartel de error`() =
         runTest(mainDispatcherRule.testDispatcher) {
+            bloqueos.emitirDelDia(emptyList())
             val vm = viewModel()
             advanceUntilIdle()
 
             // El `catch` del ViewModel es terminal: deja `turnos` vacío para que la grilla
             // no pinte los turnos de ayer bajo la fecha de hoy, y el error vive en
-            // `errorCargaRes`, que el snackbar no consume.
+            // `errorCargaRes` hasta que el usuario reintente.
             turnos.fallarLectura(RuntimeException("sqlite"))
             advanceUntilIdle()
 
             assertTrue(vm.uiState.value.turnos.isEmpty())
             assertEquals(R.string.error_generico, vm.uiState.value.errorCargaRes)
-
-            // `onErrorMostrado` (el snackbar) solo borra `errorRes`, nunca `errorCargaRes`.
-            vm.onErrorMostrado()
-            assertEquals(R.string.error_generico, vm.uiState.value.errorCargaRes)
-            assertTrue(vm.uiState.value.turnos.isEmpty())
         }
 
     @Test
@@ -216,6 +233,7 @@ class TurnosViewModelTest {
         runTest(mainDispatcherRule.testDispatcher) {
             reloj.instante = instanteDeTurno(hora = 8)
             turnos.fallarLectura(RuntimeException("sqlite"))
+            bloqueos.emitirDelDia(emptyList())
             val vm = viewModel()
             advanceUntilIdle()
             assertTrue(vm.uiState.value.errorCargaRes != null)
@@ -237,6 +255,7 @@ class TurnosViewModelTest {
             // reintentada no tendría qué pintar aunque la agenda sí tuviera turnos.
             clientes.emitir(listOf(cliente(id = anaId, nombre = "Pérez, Ana")))
             turnos.emitirDelDia(listOf(turno10))
+            bloqueos.emitirDelDia(emptyList())
 
             vm.reintentar()
             advanceUntilIdle()
@@ -245,4 +264,300 @@ class TurnosViewModelTest {
             assertEquals(1, vm.uiState.value.turnos.size)
             assertEquals("Corte", vm.uiState.value.turnos.single().servicioNombre)
         }
+
+    @Test
+    fun `un bloqueo se recorta a la ventana visible de la grilla`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 8)
+            clientes.emitir(emptyList())
+            turnos.emitirDelDia(emptyList())
+            bloqueos.emitirDelDia(
+                listOf(
+                    bloqueo(
+                        inicio = instanteDeTurno(hora = 10),
+                        fin = instanteDeTurno(hora = 12),
+                        motivo = "Feriado",
+                    ),
+                ),
+            )
+
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            val conFila = vm.uiState.value.bloqueos.single()
+            assertEquals(2, conFila.filaInicio)
+            assertEquals(2, conFila.filasOcupadas)
+            assertEquals(LocalTime.of(10, 0), conFila.horaInicio)
+            assertEquals(LocalTime.of(12, 0), conFila.horaFin)
+        }
+
+    @Test
+    fun `un bloqueo que empezo ayer arranca en la fila cero del dia visible`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 8)
+            clientes.emitir(emptyList())
+            turnos.emitirDelDia(emptyList())
+            bloqueos.emitirDelDia(
+                listOf(
+                    bloqueo(
+                        inicio = instanteDeTurno(hora = 20, dia = 15),
+                        fin = instanteDeTurno(hora = 9),
+                    ),
+                ),
+            )
+
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            val conFila = vm.uiState.value.bloqueos.single()
+            assertEquals(0, conFila.filaInicio)
+            assertEquals(1, conFila.filasOcupadas)
+            // El rango completo se conserva para el diálogo, aunque la grilla lo recorte.
+            assertEquals(FECHA_BASE.minusDays(1), conFila.fechaInicio)
+            assertEquals(LocalTime.of(20, 0), conFila.horaInicio)
+        }
+
+    @Test
+    fun `un bloqueo que termina antes de las ocho no ocupa ninguna fila`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 8)
+            clientes.emitir(emptyList())
+            turnos.emitirDelDia(emptyList())
+            bloqueos.emitirDelDia(
+                listOf(
+                    bloqueo(
+                        inicio = instanteDeTurno(hora = 6),
+                        fin = instanteDeTurno(hora = 8),
+                    ),
+                ),
+            )
+
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.bloqueos.isEmpty())
+        }
+
+    @Test
+    fun `la proxima hora libre salta turnos y bloqueos`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 8)
+            clientes.emitir(emptyList())
+            val turno10 = turno(inicio = instanteDeTurno(hora = 10), duracionMin = 60)
+            turnos.emitirDelDia(listOf(turno10))
+            bloqueos.emitirDelDia(
+                listOf(
+                    bloqueo(
+                        inicio = instanteDeTurno(hora = 11),
+                        fin = instanteDeTurno(hora = 12),
+                    ),
+                ),
+            )
+
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            assertEquals(LocalTime.of(8, 0), vm.uiState.value.proximaHoraLibre)
+        }
+
+    @Test
+    fun `la proxima hora libre no propone una hora que ya paso`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 10)
+            clientes.emitir(emptyList())
+            turnos.emitirDelDia(emptyList())
+            bloqueos.emitirDelDia(emptyList())
+
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            assertEquals(LocalTime.of(10, 0), vm.uiState.value.proximaHoraLibre)
+        }
+
+    @Test
+    fun `sin horas libres la proxima hora libre es null`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 8)
+            clientes.emitir(emptyList())
+            turnos.emitirDelDia(emptyList())
+            // Un bloqueo de 08:00 a 23:00 tapa la ventana entera.
+            bloqueos.emitirDelDia(
+                listOf(
+                    bloqueo(
+                        inicio = instanteDeTurno(hora = 8),
+                        fin = instanteDeTurno(hora = 23),
+                    ),
+                ),
+            )
+
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            assertEquals(null, vm.uiState.value.proximaHoraLibre)
+        }
+
+    @Test
+    fun `en un dia pasado la proxima hora libre es null`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 8)
+            agendaVacia()
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            vm.irDiaAnterior()
+            agendaVacia()
+            advanceUntilIdle()
+
+            // Ayer no tiene ninguna hora futura: el FAB queda deshabilitado.
+            assertEquals(FECHA_BASE.minusDays(1), vm.uiState.value.fecha)
+            assertEquals(null, vm.uiState.value.proximaHoraLibre)
+        }
+
+    @Test
+    fun `un bloqueo que termina manana llega hasta la ultima fila`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 8)
+            clientes.emitir(emptyList())
+            turnos.emitirDelDia(emptyList())
+            bloqueos.emitirDelDia(
+                listOf(
+                    bloqueo(
+                        inicio = instanteDeTurno(hora = 20),
+                        fin = instanteDeTurno(hora = 10, dia = FECHA_BASE.dayOfMonth + 1),
+                    ),
+                ),
+            )
+
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            val conFila = vm.uiState.value.bloqueos.single()
+            // 20:00 es la fila 12; recortado a las 23:00 ocupa 20, 21 y 22: hasta la última.
+            assertEquals(12, conFila.filaInicio)
+            assertEquals(3, conFila.filasOcupadas)
+            // El diálogo ve el rango completo, no el recorte.
+            assertEquals(FECHA_BASE.plusDays(1), conFila.fechaFin)
+            assertEquals(LocalTime.of(10, 0), conFila.horaFin)
+        }
+
+    @Test
+    fun `una nueva emision de bloqueos refresca la grilla y la proxima hora libre`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 8)
+            agendaVacia()
+            val vm = viewModel()
+            advanceUntilIdle()
+            assertEquals(LocalTime.of(8, 0), vm.uiState.value.proximaHoraLibre)
+
+            bloqueos.emitirDelDia(
+                listOf(bloqueo(inicio = instanteDeTurno(hora = 8), fin = instanteDeTurno(hora = 10))),
+            )
+            advanceUntilIdle()
+
+            assertEquals(1, vm.uiState.value.bloqueos.size)
+            assertEquals(LocalTime.of(10, 0), vm.uiState.value.proximaHoraLibre)
+        }
+
+    @Test
+    fun `guardar un bloqueo nuevo lo crea y cierra el dialogo`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 8)
+            agendaVacia()
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            vm.abrirNuevoBloqueo(LocalTime.of(15, 0))
+            vm.guardarBloqueo(FECHA_BASE, LocalTime.of(15, 0), FECHA_BASE, LocalTime.of(16, 0), "Capacitación")
+            advanceUntilIdle()
+
+            assertEquals("Capacitación", bloqueos.vivos().single().motivo)
+            assertNull(vm.uiState.value.dialogo)
+        }
+
+    @Test
+    fun `un error al guardar deja el dialogo abierto con el error inline`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 8)
+            agendaVacia()
+            bloqueos.falloCrear = ErrorBloqueo.SolapaConTurno
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            vm.abrirNuevoBloqueo(LocalTime.of(15, 0))
+            vm.guardarBloqueo(FECHA_BASE, LocalTime.of(15, 0), FECHA_BASE, LocalTime.of(16, 0), null)
+            advanceUntilIdle()
+
+            // Cerrar y perder lo cargado por un solapamiento sería el peor final del flujo.
+            val dialogo = vm.uiState.value.dialogo
+            assertTrue(dialogo is DialogoBloqueo.Nuevo)
+            assertEquals(R.string.error_bloqueo_solapa_con_turno, dialogo?.errorRes)
+            assertFalse(dialogo!!.guardando)
+        }
+
+    @Test
+    fun `un doble toque en guardar crea un solo bloqueo y no reabre el dialogo`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 8)
+            agendaVacia()
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            vm.abrirNuevoBloqueo(LocalTime.of(15, 0))
+            vm.guardarBloqueo(FECHA_BASE, LocalTime.of(15, 0), FECHA_BASE, LocalTime.of(16, 0), null)
+            assertTrue(vm.uiState.value.dialogo!!.guardando)
+            vm.guardarBloqueo(FECHA_BASE, LocalTime.of(15, 0), FECHA_BASE, LocalTime.of(16, 0), null)
+            advanceUntilIdle()
+
+            // Sin la guarda, la segunda escritura chocaría contra el bloqueo recién creado y
+            // reabriría el diálogo con un `SolapaConBloqueo` falso.
+            assertEquals(1, bloqueos.llamadas.count { it == "crear" })
+            assertNull(vm.uiState.value.dialogo)
+        }
+
+    @Test
+    fun `mientras guarda el dialogo no se descarta`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 8)
+            agendaVacia()
+            bloqueos.falloCrear = ErrorBloqueo.SolapaConBloqueo
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            vm.abrirNuevoBloqueo(LocalTime.of(15, 0))
+            vm.guardarBloqueo(FECHA_BASE, LocalTime.of(15, 0), FECHA_BASE, LocalTime.of(16, 0), null)
+            vm.descartarDialogo()
+            advanceUntilIdle()
+
+            // Si se hubiera cerrado, el error de la escritura en curso se perdería en silencio.
+            assertEquals(R.string.error_bloqueo_solapa_con_bloqueo, vm.uiState.value.dialogo?.errorRes)
+
+            vm.descartarDialogo()
+            assertNull(vm.uiState.value.dialogo)
+        }
+
+    @Test
+    fun `eliminar desde el dialogo de edicion da de baja el bloqueo y lo cierra`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            reloj.instante = instanteDeTurno(hora = 8)
+            val existente = bloqueo(inicio = instanteDeTurno(hora = 10), fin = instanteDeTurno(hora = 11))
+            bloqueos.guardar(existente)
+            clientes.emitir(emptyList())
+            turnos.emitirDelDia(emptyList())
+            bloqueos.emitirDelDia(listOf(existente))
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            vm.abrirEdicionBloqueo(vm.uiState.value.bloqueos.single())
+            vm.eliminarBloqueo()
+            advanceUntilIdle()
+
+            assertTrue(bloqueos.vivos().isEmpty())
+            assertNull(vm.uiState.value.dialogo)
+        }
+
+    private suspend fun agendaVacia() {
+        clientes.emitir(emptyList())
+        turnos.emitirDelDia(emptyList())
+        bloqueos.emitirDelDia(emptyList())
+    }
 }

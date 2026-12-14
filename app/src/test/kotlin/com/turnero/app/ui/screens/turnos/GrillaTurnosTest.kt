@@ -1,7 +1,10 @@
 package com.turnero.app.ui.screens.turnos
 
+import com.turnero.app.domain.model.Bloqueo
+import com.turnero.app.domain.model.EstadoTurno
 import com.turnero.app.domain.model.Turno
 import com.turnero.app.testing.ZONA_BASE
+import com.turnero.app.testing.bloqueo
 import com.turnero.app.testing.instanteDeTurno
 import com.turnero.app.testing.turno
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -9,6 +12,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.Duration
 import java.time.LocalTime
 import java.util.UUID
 
@@ -44,8 +48,31 @@ class GrillaTurnosTest {
         )
     }
 
+    private fun aConFila(bloqueo: Bloqueo): BloqueoConFila {
+        val inicioLocal = bloqueo.inicio.atZone(ZONA_BASE)
+        val finLocal = bloqueo.fin.atZone(ZONA_BASE)
+        return BloqueoConFila(
+            bloqueo = bloqueo,
+            filaInicio = inicioLocal.hour - 8,
+            filasOcupadas = ((Duration.between(bloqueo.inicio, bloqueo.fin).toMinutes() + 59) / 60)
+                .toInt(),
+            fechaInicio = inicioLocal.toLocalDate(),
+            horaInicio = inicioLocal.toLocalTime(),
+            fechaFin = finLocal.toLocalDate(),
+            horaFin = finLocal.toLocalTime(),
+        )
+    }
+
     private fun grillaDe(vararg turnos: Turno): List<CeldaGrilla> =
         construirGrilla(turnos.map(::aConFila))
+
+    private fun grillaConBloqueos(
+        turnos: List<Turno> = emptyList(),
+        bloqueos: List<Bloqueo>,
+    ): List<CeldaGrilla> = construirGrilla(
+        turnos = turnos.map(::aConFila),
+        bloqueos = bloqueos.map(::aConFila),
+    )
 
     private fun filasOcupadasTotales(celdas: List<CeldaGrilla>): Int =
         celdas.sumOf { celda -> if (celda.libre) 1 else celda.filasOcupadas }
@@ -201,5 +228,95 @@ class GrillaTurnosTest {
         val celdaDeLasDiez = celdas.first { it.fila == 2 }
         assertSame(turnoA, turnosDeLaCelda(celdaDeLasDiez)[0])
         assertSame(turnoB, turnosDeLaCelda(celdaDeLasDiez)[1])
+    }
+
+    @Test
+    fun `un bloqueo solo ocupa sus filas y no se ofrece como libre`() {
+        val feriado = bloqueo(
+            inicio = instanteDeTurno(hora = 10),
+            fin = instanteDeTurno(hora = 12),
+            motivo = "Feriado",
+        )
+
+        val celdas = grillaConBloqueos(bloqueos = listOf(feriado))
+
+        val celda = celdas.first { it.fila == 2 }
+        assertFalse(celda.libre)
+        assertEquals(2, celda.filasOcupadas)
+        assertEquals(listOf(feriado), celda.bloqueos.map { it.bloqueo })
+        // 11:00 esta dentro del bloqueo: no existe como celda propia.
+        assertFalse(celdas.any { it.fila == 3 })
+        assertEquals(14, celdas.size)
+        assertEquals(15, filasOcupadasTotales(celdas))
+    }
+
+    @Test
+    fun `un turno cancelado dentro de un bloqueo parte el bloqueo en dos segmentos`() {
+        val feriado = bloqueo(
+            inicio = instanteDeTurno(hora = 10),
+            fin = instanteDeTurno(hora = 13),
+        )
+        val cancelado = turno(
+            inicio = instanteDeTurno(hora = 11),
+            duracionMin = 30,
+            estado = EstadoTurno.CANCELADO,
+        )
+
+        val celdas = grillaConBloqueos(turnos = listOf(cancelado), bloqueos = listOf(feriado))
+
+        // El bloqueo no desaparece debajo del turno cancelado: se parte en 10:00-11:00 y
+        // 11:00-13:00, y la tarjeta cancelada se pinta dentro del segundo segmento.
+        val antes = celdas.first { it.fila == 2 }
+        assertEquals(1, antes.filasOcupadas)
+        assertTrue(antes.turnos.isEmpty())
+        assertEquals(1, antes.bloqueos.size)
+
+        val conTurno = celdas.first { it.fila == 3 }
+        assertEquals(listOf(cancelado), turnosDeLaCelda(conTurno))
+        assertEquals(1, conTurno.bloqueos.size)
+        // El segmento 11:00-13:00 comparte la celda con la tarjeta cancelada, asi que la
+        // celda mide dos filas: el resto del bloqueo sigue vigente y no desaparece.
+        assertEquals(2, conTurno.filasOcupadas)
+        assertEquals(2, conTurno.bloqueos.single().filasOcupadas)
+        assertFalse(celdas.any { it.fila == 4 })
+    }
+
+    @Test
+    fun `dos bloqueos adyacentes no se fusionan en una celda`() {
+        val manana = bloqueo(
+            inicio = instanteDeTurno(hora = 10),
+            fin = instanteDeTurno(hora = 11),
+            motivo = "Ausencia",
+        )
+        val tarde = bloqueo(
+            inicio = instanteDeTurno(hora = 11),
+            fin = instanteDeTurno(hora = 12),
+            motivo = "Feriado",
+        )
+
+        val celdas = grillaConBloqueos(bloqueos = listOf(manana, tarde))
+
+        assertEquals(listOf(manana), celdas.first { it.fila == 2 }.bloqueos.map { it.bloqueo })
+        assertEquals(listOf(tarde), celdas.first { it.fila == 3 }.bloqueos.map { it.bloqueo })
+        assertEquals(15, filasOcupadasTotales(celdas))
+    }
+
+    @Test
+    fun `el bloqueo recortado a una sola fila no tapa al turno que arranca en la siguiente`() {
+        val feriado = bloqueo(
+            inicio = instanteDeTurno(hora = 10),
+            fin = instanteDeTurno(hora = 12),
+        )
+        val turno12 = turno(
+            id = UUID.randomUUID(),
+            inicio = instanteDeTurno(hora = 12),
+            duracionMin = 30,
+        )
+
+        val celdas = grillaConBloqueos(turnos = listOf(turno12), bloqueos = listOf(feriado))
+
+        assertEquals(listOf(turno12), turnosDeLaCelda(celdas.first { it.fila == 4 }))
+        assertTrue(celdas.first { it.fila == 4 }.bloqueos.isEmpty())
+        assertEquals(15, filasOcupadasTotales(celdas))
     }
 }

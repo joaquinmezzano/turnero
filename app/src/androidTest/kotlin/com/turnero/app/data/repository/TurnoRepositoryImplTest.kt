@@ -5,6 +5,7 @@ import com.turnero.app.domain.model.ErrorTurno
 import com.turnero.app.domain.model.EstadoTurno
 import com.turnero.app.testing.INSTANTE_BASE
 import com.turnero.app.testing.InMemoryTurneroDatabaseRule
+import com.turnero.app.testing.entidadBloqueo
 import com.turnero.app.testing.entidadServicio
 import com.turnero.app.testing.finDelDia
 import com.turnero.app.testing.inicioDelDia
@@ -56,7 +57,7 @@ class TurnoRepositoryImplTest {
     // `lazy` y no inicializacion directa: la regla abre la base en `starting`, que corre
     // despues de construir la instancia del test.
     private val repositorio: TurnoRepositoryImpl by lazy {
-        TurnoRepositoryImpl(baseDeDatos.turnoDao, baseDeDatos.db)
+        TurnoRepositoryImpl(baseDeDatos.turnoDao, baseDeDatos.bloqueoDao, baseDeDatos.db)
     }
 
     // ---------------------------------------------------------------- crear
@@ -231,6 +232,127 @@ class TurnoRepositoryImplTest {
         )
     }
 
+    // ---------------------------------------------------------------- bloqueos
+
+    @Test
+    fun crearSobreUnBloqueoVivoFallaConHorarioBloqueado() = runTest {
+        insertarBloqueo(desde = 10, hasta = 11)
+
+        val resultado = repositorio.crear(turno(inicio = instanteDeTurno(10), duracionMin = 30))
+
+        assertEquals(ErrorTurno.HorarioBloqueado, resultado.exceptionOrNull())
+        assertEquals("El rechazo no puede dejar una fila a medias", 0, contarFilas())
+    }
+
+    @Test
+    fun crearSobreUnBloqueoBorradoFunciona() = runTest {
+        // Un bloqueo liberado (soft delete) no ocupa la hora: si el chequeo no filtrara
+        // `deletedAt`, la franja quedaria tomada para siempre.
+        insertarBloqueo(desde = 10, hasta = 11, borrado = true)
+        val nuevo = turno(inicio = instanteDeTurno(10), duracionMin = 30)
+
+        val resultado = repositorio.crear(nuevo)
+
+        assertEquals(nuevo.id, resultado.getOrNull())
+        assertEquals(1, contarFilas())
+    }
+
+    @Test
+    fun actualizarMoviendoAUnaHoraBloqueadaFallaConHorarioBloqueado() = runTest {
+        val existente = turno(inicio = instanteDeTurno(12), duracionMin = 30)
+        repositorio.crear(existente).getOrThrow()
+        insertarBloqueo(desde = 10, hasta = 11)
+
+        val resultado = repositorio.actualizar(existente.copy(inicio = instanteDeTurno(10)))
+
+        assertEquals(ErrorTurno.HorarioBloqueado, resultado.exceptionOrNull())
+        assertEquals(
+            "El fallo tiene que revertir la transaccion entera",
+            instanteDeTurno(12),
+            repositorio.obtenerPorId(existente.id).getOrNull()?.inicio,
+        )
+    }
+
+    @Test
+    fun actualizarSinMoverLaHoraYSinBloqueoEnSuFranjaFunciona() = runTest {
+        // Hay un bloqueo, pero en otra franja: el chequeo corre contra bloqueos y aun asi el
+        // turno no choca consigo mismo ni con lo que no se cruza.
+        val existente = turno(inicio = instanteDeTurno(10), duracionMin = 30)
+        repositorio.crear(existente).getOrThrow()
+        insertarBloqueo(desde = 11, hasta = 12)
+
+        val resultado = repositorio.actualizar(
+            existente.copy(notas = "Trae su propio shampoo", updatedAt = INSTANTE_BASE.plusSeconds(60)),
+        )
+
+        assertTrue(resultado.isSuccess)
+        val leido = repositorio.obtenerPorId(existente.id).getOrNull()
+        assertEquals("Trae su propio shampoo", leido?.notas)
+        assertEquals(instanteDeTurno(10), leido?.inicio)
+    }
+
+    @Test
+    fun actualizarUnCanceladoDentroDeUnBloqueoFunciona() = runTest {
+        // Un CANCELADO no ocupa su franja, asi que no tiene contra que chocar: editarle las
+        // notas no puede fallar con HorarioBloqueado aunque haya un bloqueo encima.
+        val anulado = turno(inicio = instanteDeTurno(10), duracionMin = 30)
+        repositorio.crear(anulado).getOrThrow()
+        repositorio.cambiarEstado(anulado.id, EstadoTurno.CANCELADO, INSTANTE_BASE.plusSeconds(60))
+            .getOrThrow()
+        insertarBloqueo(desde = 10, hasta = 11)
+
+        val resultado = repositorio.actualizar(
+            anulado.copy(
+                estado = EstadoTurno.CANCELADO,
+                notas = "Avisó por WhatsApp",
+                updatedAt = INSTANTE_BASE.plusSeconds(120),
+            ),
+        )
+
+        assertTrue(resultado.isSuccess)
+        val leido = repositorio.obtenerPorId(anulado.id).getOrNull()
+        assertEquals("Avisó por WhatsApp", leido?.notas)
+        assertEquals(EstadoTurno.CANCELADO, leido?.estado)
+    }
+
+    @Test
+    fun reabrirUnCanceladoSobreUnBloqueoFallaConHorarioBloqueado() = runTest {
+        val anulado = turno(inicio = instanteDeTurno(10), duracionMin = 30)
+        repositorio.crear(anulado).getOrThrow()
+        repositorio.cambiarEstado(anulado.id, EstadoTurno.CANCELADO, INSTANTE_BASE.plusSeconds(60))
+            .getOrThrow()
+        // Mientras estuvo CANCELADO su franja quedo libre y se bloqueo.
+        insertarBloqueo(desde = 10, hasta = 11)
+
+        val resultado = repositorio.cambiarEstado(
+            anulado.id,
+            EstadoTurno.PENDIENTE,
+            INSTANTE_BASE.plusSeconds(120),
+        )
+
+        assertEquals(ErrorTurno.HorarioBloqueado, resultado.exceptionOrNull())
+        assertEquals(
+            "El estado no puede haber cambiado si el chequeo fallo",
+            EstadoTurno.CANCELADO,
+            repositorio.obtenerPorId(anulado.id).getOrNull()?.estado,
+        )
+    }
+
+    @Test
+    fun conOtroTurnoYUnBloqueoEnLaFranjaGanaSolapamiento() = runTest {
+        // Spec slice 4 §3: `chequearHueco` mira primero turnos y despues bloqueos, asi que si
+        // hay ambos el mensaje es "hay otro turno". El bloqueo entra por el DAO a proposito,
+        // salteando la validacion de `BloqueoRepositoryImpl`, para armar el doble choque.
+        val ocupante = turno(inicio = instanteDeTurno(10), duracionMin = 30)
+        repositorio.crear(ocupante).getOrThrow()
+        insertarBloqueo(desde = 10, hasta = 11)
+
+        val resultado = repositorio.crear(turno(inicio = instanteDeTurno(10), duracionMin = 30))
+
+        assertEquals(ErrorTurno.Solapamiento, resultado.exceptionOrNull())
+        assertEquals(1, contarFilas())
+    }
+
     // ---------------------------------------------------------------- eliminar
 
     @Test
@@ -261,6 +383,20 @@ class TurnoRepositoryImplTest {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /**
+     * Inserta un bloqueo `[desde:00, hasta:00)` directo por el DAO, sin pasar por
+     * `BloqueoRepositoryImpl`: lo que se prueba aca es el chequeo del lado de turnos.
+     */
+    private suspend fun insertarBloqueo(desde: Int, hasta: Int, borrado: Boolean = false) {
+        baseDeDatos.bloqueoDao.insertar(
+            entidadBloqueo(
+                inicio = instanteDeTurno(desde),
+                fin = instanteDeTurno(hasta),
+                deletedAt = if (borrado) INSTANTE_BASE.plusSeconds(30) else null,
+            ),
+        )
+    }
 
     /**
      * Cuenta **todas** las filas de `turnos`, incluidas las borradas: el DAO esconde las
