@@ -118,6 +118,19 @@ class TurnoEditorViewModelTest {
         }
 
     @Test
+    fun `cambiar a un dia que abre mas tarde lleva la hora a la primera disponible`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            horarios.abrir(DayOfWeek.TUESDAY, desde = 14, hasta = 20)
+            val vm = editorDe(estadoGuardado(fecha = FECHA_BASE.toString(), hora = "09:00"))
+            advanceUntilIdle()
+
+            vm.cambiarFecha(FECHA_BASE.plusDays(1)) // martes
+            advanceUntilIdle()
+
+            assertEquals(LocalTime.of(14, 0), vm.uiState.value.hora)
+        }
+
+    @Test
     fun `un dia cerrado no ofrece horas`() = runTest(mainDispatcherRule.testDispatcher) {
         horarios.cerrar(DayOfWeek.MONDAY)
         val vm = editorDe(estadoGuardado(fecha = FECHA_BASE.toString(), hora = "09:00"))

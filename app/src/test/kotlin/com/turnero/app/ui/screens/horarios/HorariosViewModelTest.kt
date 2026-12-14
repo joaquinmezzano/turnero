@@ -92,33 +92,66 @@ class HorariosViewModelTest {
     }
 
     @Test
-    fun `un guardado invalido deja el error inline en esa fila`() = runTest(mainDispatcherRule.testDispatcher) {
-        horarios.abrir(DayOfWeek.MONDAY, desde = 9, hasta = 12)
-        val vm = viewModel()
-        advanceUntilIdle()
+    fun `un guardado invalido deja el error inline en esa fila y la revierte`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            horarios.abrir(DayOfWeek.MONDAY, desde = 9, hasta = 12)
+            val vm = viewModel()
+            advanceUntilIdle()
 
-        vm.cambiarInicio(DayOfWeek.MONDAY, LocalTime.of(14, 0))
-        advanceUntilIdle()
+            vm.cambiarFin(DayOfWeek.MONDAY, LocalTime.of(8, 0))
+            advanceUntilIdle()
 
-        val estado = vm.uiState.value
-        assertEquals(R.string.error_horario_fin_antes_de_inicio, estado.errores[DayOfWeek.MONDAY])
-        assertNull(estado.errores[DayOfWeek.TUESDAY])
-        // La fila sigue mostrando lo guardado.
-        assertEquals(LocalTime.of(9, 0), estado.dias.first().horaInicio)
-    }
+            val estado = vm.uiState.value
+            assertEquals(R.string.error_horario_fin_antes_de_inicio, estado.errores[DayOfWeek.MONDAY])
+            assertNull(estado.errores[DayOfWeek.TUESDAY])
+            // La fila vuelve a lo guardado, no queda el valor optimista que falló.
+            assertEquals(LocalTime.of(12, 0), estado.dias.first().horaFin)
+        }
 
     @Test
     fun `un guardado correcto limpia el error de la fila`() = runTest(mainDispatcherRule.testDispatcher) {
         horarios.abrir(DayOfWeek.MONDAY, desde = 9, hasta = 12)
         val vm = viewModel()
         advanceUntilIdle()
-        vm.cambiarInicio(DayOfWeek.MONDAY, LocalTime.of(14, 0))
+        vm.cambiarFin(DayOfWeek.MONDAY, LocalTime.of(8, 0))
         advanceUntilIdle()
 
-        vm.cambiarInicio(DayOfWeek.MONDAY, LocalTime.of(10, 0))
+        vm.cambiarFin(DayOfWeek.MONDAY, LocalTime.of(13, 0))
         advanceUntilIdle()
 
         assertNull(vm.uiState.value.errores[DayOfWeek.MONDAY])
+    }
+
+    @Test
+    fun `abrir despues del cierre corre el cierre una hora despues`() = runTest(mainDispatcherRule.testDispatcher) {
+        horarios.abrir(DayOfWeek.MONDAY, desde = 9, hasta = 12)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        vm.cambiarInicio(DayOfWeek.MONDAY, LocalTime.of(14, 0))
+        advanceUntilIdle()
+
+        val lunes = vm.uiState.value.dias.first()
+        assertNull(vm.uiState.value.errores[DayOfWeek.MONDAY])
+        assertEquals(LocalTime.of(14, 0), lunes.horaInicio)
+        assertEquals(LocalTime.of(15, 0), lunes.horaFin)
+    }
+
+    @Test
+    fun `dos cambios seguidos del mismo dia no se pisan`() = runTest(mainDispatcherRule.testDispatcher) {
+        horarios.abrir(DayOfWeek.MONDAY, desde = 9, hasta = 12)
+        val vm = viewModel()
+        advanceUntilIdle()
+
+        // Sin `advanceUntilIdle` en el medio: el segundo cambio parte del primero, no de la
+        // última emisión de Room.
+        vm.cambiarInicio(DayOfWeek.MONDAY, LocalTime.of(10, 0))
+        vm.cambiarFin(DayOfWeek.MONDAY, LocalTime.of(18, 0))
+        advanceUntilIdle()
+
+        val lunes = vm.uiState.value.dias.first()
+        assertEquals(LocalTime.of(10, 0), lunes.horaInicio)
+        assertEquals(LocalTime.of(18, 0), lunes.horaFin)
     }
 
     @Test

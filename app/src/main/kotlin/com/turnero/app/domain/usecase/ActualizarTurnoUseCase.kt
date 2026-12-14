@@ -51,11 +51,16 @@ class ActualizarTurnoUseCase @Inject constructor(
 
         val ahora = clock.now()
         val zona = zonaHoraria.zona()
-        // La ventana es la del día de la semana del turno, leída al momento de escribir. Día
-        // cerrado → `DiaCerrado`, antes que cualquier otra regla de hora.
-        val ventana = horarios.obtenerVentana(fecha.dayOfWeek).getOrElse { return Result.failure(it) }
-            ?: return Result.failure(ErrorTurno.DiaCerrado)
-        validarInicioTurno(fecha, hora, ahora, zona, ventana)?.let { return Result.failure(it) }
+        // Si el inicio no cambia, no se revalida: un turno que quedó fuera de horario (o en
+        // el pasado) porque después cambió el horario o pasó el tiempo tiene que poder
+        // editarse igual, por ejemplo sus notas. Los turnos agendados no se invalidan (spec
+        // Slice 6, §1). Si el inicio cambia, rige el horario del día nuevo: día cerrado →
+        // `DiaCerrado`, antes que cualquier otra regla de hora.
+        if (anclarInicio(fecha, hora, zona) != existente.inicio) {
+            val ventana = horarios.obtenerVentana(fecha.dayOfWeek).getOrElse { return Result.failure(it) }
+                ?: return Result.failure(ErrorTurno.DiaCerrado)
+            validarInicioTurno(fecha, hora, ahora, zona, ventana)?.let { return Result.failure(it) }
+        }
 
         // La duracion se re-ANCLA solo si el usuario eligio otro servicio. Si se edita la
         // hora o las notas y el servicio es el mismo, se conserva el snapshot existente:

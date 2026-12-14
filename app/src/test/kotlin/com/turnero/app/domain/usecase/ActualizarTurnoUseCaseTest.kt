@@ -267,4 +267,27 @@ class ActualizarTurnoUseCaseTest {
 
         assertEquals(ErrorTurno.FueraDeVentana, resultado.exceptionOrNull())
     }
+
+    @Test
+    fun `un turno que quedo en un dia cerrado se puede editar si no cambia su inicio`() = runTest {
+        prepare()
+        horarios.cerrar(DayOfWeek.TUESDAY)
+
+        // Mismo día y hora que el existente (martes 10:00): solo cambian las notas. El turno
+        // no se invalida por un cambio de horario posterior.
+        val resultado = useCase(existente.id, ana.id, corte.id, FECHA_BASE.plusDays(1), LocalTime.of(10, 0), notas = "nueva")
+
+        assertTrue(resultado.isSuccess)
+        assertEquals("nueva", turnos.vivos().single().notas)
+    }
+
+    @Test
+    fun `un turno que quedo fuera de horario se puede editar si no cambia su inicio`() = runTest {
+        prepare()
+        horarios.abrir(DayOfWeek.TUESDAY, desde = 14, hasta = 20)
+
+        val resultado = useCase(existente.id, juan.id, corte.id, FECHA_BASE.plusDays(1), LocalTime.of(10, 0), notas = null)
+
+        assertTrue(resultado.isSuccess)
+    }
 }
