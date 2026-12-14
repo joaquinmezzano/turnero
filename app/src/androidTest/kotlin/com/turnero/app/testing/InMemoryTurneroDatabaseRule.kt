@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.turnero.app.data.local.TurneroDatabase
 import com.turnero.app.data.local.dao.BloqueoDao
 import com.turnero.app.data.local.dao.ClienteDao
+import com.turnero.app.data.local.dao.HorarioAtencionDao
 import com.turnero.app.data.local.dao.ServicioDao
 import com.turnero.app.data.local.dao.TurnoDao
 import org.junit.rules.TestWatcher
@@ -33,6 +34,8 @@ class InMemoryTurneroDatabaseRule : TestWatcher() {
     val turnoDao: TurnoDao get() = baseDeDatos.turnoDao()
 
     val bloqueoDao: BloqueoDao get() = baseDeDatos.bloqueoDao()
+
+    val horarioAtencionDao: HorarioAtencionDao get() = baseDeDatos.horarioAtencionDao()
 
     /** Acceso a la base cruda, para leer filas que el DAO esconde (p.ej. las borradas). */
     val db: TurneroDatabase get() = baseDeDatos

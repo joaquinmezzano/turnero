@@ -1,8 +1,8 @@
 {
   "formatVersion": 1,
   "database": {
-    "version": 4,
-    "identityHash": "745fa1ff0626f660d470315af2c04edd",
+    "version": 5,
+    "identityHash": "727ef3c559c5a719deab587e3fd38a91",
     "entities": [
       {
         "tableName": "clientes",
@@ -261,11 +261,81 @@
             "createSql": "CREATE INDEX IF NOT EXISTS `idx_bloqueos_vivos_inicio` ON `${TABLE_NAME}` (`inicio`)"
           }
         ]
+      },
+      {
+        "tableName": "horarios_atencion",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` BLOB NOT NULL, `diaSemana` TEXT NOT NULL, `abierto` INTEGER NOT NULL, `horaInicio` INTEGER NOT NULL, `horaFin` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `deletedAt` INTEGER, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "BLOB",
+            "notNull": true
+          },
+          {
+            "fieldPath": "diaSemana",
+            "columnName": "diaSemana",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "abierto",
+            "columnName": "abierto",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "horaInicio",
+            "columnName": "horaInicio",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "horaFin",
+            "columnName": "horaFin",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deletedAt",
+            "columnName": "deletedAt",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_horarios_atencion_dia",
+            "unique": true,
+            "columnNames": [
+              "diaSemana"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `idx_horarios_atencion_dia` ON `${TABLE_NAME}` (`diaSemana`)"
+          }
+        ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '745fa1ff0626f660d470315af2c04edd')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '727ef3c559c5a719deab587e3fd38a91')"
     ]
   }
 }
