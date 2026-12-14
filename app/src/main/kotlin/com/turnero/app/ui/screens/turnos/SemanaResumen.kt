@@ -47,7 +47,6 @@ import java.util.Locale
 fun SemanaResumen(
     resumen: List<OcupacionDia>,
     hoy: LocalDate,
-    horasVentana: Int,
     contentPadding: PaddingValues,
     onAbrirDia: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
@@ -64,7 +63,6 @@ fun SemanaResumen(
             FilaDiaSemana(
                 dia = dia,
                 esHoy = dia.fecha == hoy,
-                horasVentana = horasVentana,
                 titulo = dia.fecha.format(formatoDia),
                 onAbrirDia = onAbrirDia,
             )
@@ -76,11 +74,10 @@ fun SemanaResumen(
 private fun FilaDiaSemana(
     dia: OcupacionDia,
     esHoy: Boolean,
-    horasVentana: Int,
     titulo: String,
     onAbrirDia: (LocalDate) -> Unit,
 ) {
-    val descripcion = descripcionDia(dia, horasVentana, esHoy)
+    val descripcion = descripcionDia(dia, esHoy)
     val rotuloAccion = stringResource(R.string.turnos_resumen_abrir_dia)
     Surface(
         color = if (esHoy) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
@@ -119,10 +116,19 @@ private fun FilaDiaSemana(
                 }
             }
             Spacer(Modifier.height(6.dp))
-            LinearProgressIndicator(
-                progress = { fraccionOcupada(dia.horasOcupadas, horasVentana) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (dia.cerrado) {
+                // Un día cerrado no tiene horas que llenar: una barra vacía diría "libre".
+                Text(
+                    text = stringResource(R.string.turnos_dia_cerrado),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                LinearProgressIndicator(
+                    progress = { fraccionOcupada(dia.horasOcupadas, dia.horasDisponibles) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }
@@ -139,9 +145,11 @@ private fun cantidadDeTurnos(turnos: Int): String = if (turnos == 0) {
  * "lunes 14 de diciembre, 3 turnos, 5 de 15 horas ocupadas, con bloqueo".
  *
  * La ocupación se dice en palabras: en el mes el color del fondo no puede ser la única señal.
+ * El denominador es el de cada día ([OcupacionDia.horasDisponibles]); un día cerrado dice
+ * "cerrado" en lugar de las horas.
  */
 @Composable
-internal fun descripcionDia(dia: OcupacionDia, horasVentana: Int, esHoy: Boolean): String {
+internal fun descripcionDia(dia: OcupacionDia, esHoy: Boolean): String {
     val locale = Locale.getDefault()
     val fecha = stringResource(
         R.string.turnos_resumen_fecha_desc,
@@ -149,12 +157,17 @@ internal fun descripcionDia(dia: OcupacionDia, horasVentana: Int, esHoy: Boolean
         dia.fecha.dayOfMonth,
         dia.fecha.month.getDisplayName(TextStyle.FULL, locale),
     )
-    val base = stringResource(
-        R.string.turnos_resumen_dia_desc,
-        fecha,
-        cantidadDeTurnos(dia.turnos),
-        stringResource(R.string.turnos_resumen_horas_desc, dia.horasOcupadas, horasVentana),
-    )
+    val turnos = cantidadDeTurnos(dia.turnos)
+    val base = if (dia.cerrado) {
+        stringResource(R.string.turnos_resumen_dia_desc_cerrado, fecha, turnos)
+    } else {
+        stringResource(
+            R.string.turnos_resumen_dia_desc,
+            fecha,
+            turnos,
+            stringResource(R.string.turnos_resumen_horas_desc, dia.horasOcupadas, dia.horasDisponibles),
+        )
+    }
     val conBloqueo = if (dia.tieneBloqueo) stringResource(R.string.turnos_resumen_dia_desc_bloqueo, base) else base
     // "Hoy" se marca con color y borde: TalkBack tiene que decirlo en palabras.
     return if (esHoy) stringResource(R.string.turnos_resumen_dia_desc_hoy, conBloqueo) else conBloqueo

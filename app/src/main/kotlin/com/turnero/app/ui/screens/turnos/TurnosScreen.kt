@@ -72,6 +72,7 @@ import java.util.UUID
 @Composable
 fun TurnosRoute(
     onAbrirServicios: () -> Unit,
+    onAbrirHorarios: () -> Unit,
     onAbrirTurnoDetalle: (UUID) -> Unit,
     onCrearTurno: (LocalDate, LocalTime) -> Unit,
     modifier: Modifier = Modifier,
@@ -92,6 +93,7 @@ fun TurnosRoute(
         onCambiarVista = { viewModel.cambiarVista(it) },
         onAbrirDia = { viewModel.abrirDia(it) },
         onAbrirServicios = onAbrirServicios,
+        onAbrirHorarios = onAbrirHorarios,
         onAbrirTurnoDetalle = onAbrirTurnoDetalle,
         onCrearTurno = onCrearTurno,
         onBloquearHora = { viewModel.abrirNuevoBloqueo(it) },
@@ -138,6 +140,7 @@ fun TurnosScreen(
     onCambiarVista: (VistaAgenda) -> Unit,
     onAbrirDia: (LocalDate) -> Unit,
     onAbrirServicios: () -> Unit,
+    onAbrirHorarios: () -> Unit,
     onAbrirTurnoDetalle: (UUID) -> Unit,
     onCrearTurno: (LocalDate, LocalTime) -> Unit,
     onBloquearHora: (LocalTime) -> Unit,
@@ -154,6 +157,7 @@ fun TurnosScreen(
                     onPeriodoAnterior = onPeriodoAnterior,
                     onPeriodoSiguiente = onPeriodoSiguiente,
                     onAbrirServicios = onAbrirServicios,
+                    onAbrirHorarios = onAbrirHorarios,
                 )
                 SelectorVista(vista = uiState.vista, onCambiarVista = onCambiarVista)
             }
@@ -189,7 +193,6 @@ fun TurnosScreen(
             uiState.vista == VistaAgenda.SEMANA -> SemanaResumen(
                 resumen = uiState.resumen,
                 hoy = uiState.hoy,
-                horasVentana = uiState.horasVentana,
                 contentPadding = padding,
                 onAbrirDia = onAbrirDia,
             )
@@ -198,10 +201,13 @@ fun TurnosScreen(
                 fecha = uiState.fecha,
                 resumen = uiState.resumen,
                 hoy = uiState.hoy,
-                horasVentana = uiState.horasVentana,
                 contentPadding = padding,
                 onAbrirDia = onAbrirDia,
             )
+
+            // Día cerrado sin turnos: no hay filas que pintar. Un turno agendado antes de
+            // cerrar el día hace que se vea la grilla igual, con sus filas fuera de horario.
+            uiState.cerrado && uiState.turnos.isEmpty() -> EstadoCerrado(padding, onAbrirHorarios)
 
             else -> GrillaTurnos(
                 uiState = uiState,
@@ -222,6 +228,7 @@ private fun BarraSuperior(
     onPeriodoAnterior: () -> Unit,
     onPeriodoSiguiente: () -> Unit,
     onAbrirServicios: () -> Unit,
+    onAbrirHorarios: () -> Unit,
 ) {
     var menuAbierto by remember { mutableStateOf(false) }
     val (anteriorDesc, siguienteDesc) = when (uiState.vista) {
@@ -259,6 +266,13 @@ private fun BarraSuperior(
                         onClick = {
                             menuAbierto = false
                             onAbrirServicios()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.turnos_menu_horarios)) },
+                        onClick = {
+                            menuAbierto = false
+                            onAbrirHorarios()
                         },
                     )
                 }
@@ -394,6 +408,37 @@ private fun EstadoError(contentPadding: PaddingValues, onReintentar: () -> Unit)
     }
 }
 
+/** Día cerrado y sin turnos: cartel con salida directa a la pantalla de horarios. */
+@Composable
+private fun EstadoCerrado(contentPadding: PaddingValues, onAbrirHorarios: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(contentPadding)
+            .padding(horizontal = 32.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = stringResource(R.string.turnos_dia_cerrado),
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.turnos_dia_cerrado_detalle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onAbrirHorarios) {
+                Text(stringResource(R.string.turnos_editar_horarios))
+            }
+        }
+    }
+}
+
 @Composable
 private fun GrillaTurnos(
     uiState: TurnosUiState,
@@ -406,8 +451,20 @@ private fun GrillaTurnos(
     // `construirGrilla` fusiona las celdas: las filas cubiertas por un turno o un bloqueo de
     // varias celdas no existen en la lista, así que nunca pueden ofrecerse como libres. La
     // clave del remember incluye los bloqueos: sin eso, un alta o una baja no refresca.
-    val celdas = remember(uiState.turnos, uiState.bloqueos) {
-        construirGrilla(uiState.turnos, uiState.bloqueos)
+    val celdas = remember(
+        uiState.turnos,
+        uiState.bloqueos,
+        uiState.totalFilas,
+        uiState.horaInicioGrilla,
+        uiState.filasFueraDeHorario,
+    ) {
+        construirGrilla(
+            turnos = uiState.turnos,
+            bloqueos = uiState.bloqueos,
+            totalFilas = uiState.totalFilas,
+            horaInicio = uiState.horaInicioGrilla,
+            filasFueraDeHorario = uiState.filasFueraDeHorario,
+        )
     }
     LazyColumn(
         modifier = Modifier
@@ -418,6 +475,8 @@ private fun GrillaTurnos(
     ) {
         items(celdas, key = { it.fila }) { celda ->
             when {
+                celda.libre && celda.fueraDeHorario -> CeldaFueraDeHorario(celda = celda)
+
                 celda.libre -> CeldaLibre(
                     celda = celda,
                     fecha = uiState.fecha,
@@ -485,6 +544,29 @@ private fun CeldaLibre(
                 },
             )
         }
+    }
+}
+
+/**
+ * Fila libre fuera del horario de atención: existe solo porque hay turnos fuera de horario
+ * ese día. Atenuada y sin menú: no se ofrece crear ni bloquear donde no se atiende.
+ */
+@Composable
+private fun CeldaFueraDeHorario(celda: CeldaGrilla, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(ALTO_FILA)
+            .semantics(mergeDescendants = true) {},
+    ) {
+        Text(
+            text = stringResource(R.string.turnos_hora_fuera_de_horario, celda.hora.format(FORMATO_HORA)),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

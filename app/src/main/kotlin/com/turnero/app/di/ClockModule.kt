@@ -4,11 +4,8 @@ import com.turnero.app.core.datetime.ClockProvider
 import com.turnero.app.core.datetime.SystemClockProvider
 import com.turnero.app.core.datetime.SystemZonaHorariaProvider
 import com.turnero.app.core.datetime.ZonaHorariaProvider
-import com.turnero.app.domain.model.VENTANA_POR_DEFECTO
-import com.turnero.app.domain.model.VentanaAtencion
 import dagger.Binds
 import dagger.Module
-import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
@@ -21,10 +18,8 @@ import javax.inject.Singleton
  * partir de fecha y hora locales, y sin esa indireccion el test pasaria solo en la zona de
  * quien lo corre.
  *
- * Y la [VentanaAtencion], que es un **valor**, no una interfaz: hoy es
- * [VENTANA_POR_DEFECTO] y el Slice 6 la reemplaza por `HorarioAtencion` por dia de semana.
- * Que se provea acá y no se lea como constante dentro de la funcion de validacion es lo que
- * hace que ese cambio no toque un solo call site.
+ * Hasta el Slice 5 tambien se proveia acá la `VentanaAtencion` fija. Desde el Slice 6 la
+ * ventana es la del dia, y los use cases la leen de `HorarioAtencionRepository`.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -37,11 +32,4 @@ abstract class ClockModule {
     @Binds
     @Singleton
     abstract fun bindZonaHorariaProvider(impl: SystemZonaHorariaProvider): ZonaHorariaProvider
-
-    companion object {
-
-        @Provides
-        @Singleton
-        fun provideVentanaAtencion(): VentanaAtencion = VENTANA_POR_DEFECTO
-    }
 }

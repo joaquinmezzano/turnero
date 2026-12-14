@@ -3,17 +3,20 @@ package com.turnero.app.domain.model
 import com.turnero.app.testing.FECHA_BASE
 import com.turnero.app.testing.ZONA_BASE
 import com.turnero.app.testing.bloqueo
+import com.turnero.app.testing.horario
 import com.turnero.app.testing.instanteDeTurno
 import com.turnero.app.testing.turno
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.time.DayOfWeek
 
 /**
  * Regla de ocupación compartida por la grilla del día y los resúmenes de semana y mes.
  *
- * Las filas se cuentan sobre la ventana `[08:00, 23:00)` de [VENTANA_POR_DEFECTO].
+ * Salvo que el test configure un horario, las filas se cuentan sobre la ventana
+ * `[08:00, 23:00)` de [VENTANA_POR_DEFECTO] (día sin fila de horario).
  */
 class OcupacionDiaTest {
 
@@ -21,7 +24,8 @@ class OcupacionDiaTest {
         turnos: List<Turno> = emptyList(),
         bloqueos: List<Bloqueo> = emptyList(),
         fecha: java.time.LocalDate = FECHA_BASE,
-    ): OcupacionDia = calcularOcupacion(listOf(fecha), turnos, bloqueos, ZONA_BASE, VENTANA_POR_DEFECTO).single()
+        horario: HorarioSemanal = HorarioSemanal(),
+    ): OcupacionDia = calcularOcupacion(listOf(fecha), turnos, bloqueos, ZONA_BASE, horario).single()
 
     @Test
     fun `la ventana por defecto tiene 15 filas`() {
@@ -89,7 +93,7 @@ class OcupacionDiaTest {
             emptyList(),
             listOf(nocturno),
             ZONA_BASE,
-            VENTANA_POR_DEFECTO,
+            HorarioSemanal(),
         )
 
         // 20, 21 y 22 el primer día; 08 y 09 el segundo.
@@ -114,7 +118,7 @@ class OcupacionDiaTest {
             listOf(turno(inicio = instanteDeTurno(hora = 22), duracionMin = 180)),
             emptyList(),
             ZONA_BASE,
-            VENTANA_POR_DEFECTO,
+            HorarioSemanal(),
         )
 
         assertEquals(1, dias[0].horasOcupadas)
@@ -146,10 +150,99 @@ class OcupacionDiaTest {
             ),
             emptyList(),
             ZONA_BASE,
-            VENTANA_POR_DEFECTO,
+            HorarioSemanal(),
         )
 
         assertEquals(listOf(1, 2), dias.map { it.turnos })
         assertEquals(listOf(1, 2), dias.map { it.horasOcupadas })
+    }
+
+    // ------------------------------------------------------------------ horario de atención (Slice 6)
+
+    @Test
+    fun `sin horario configurado el dia tiene las 15 horas por defecto`() {
+        val dia = ocupacion()
+
+        assertEquals(15, dia.horasDisponibles)
+        assertFalse(dia.cerrado)
+    }
+
+    @Test
+    fun `las horas disponibles salen de la ventana del dia`() {
+        // FECHA_BASE es lunes: 09:00 a 13:00 son 4 filas (09, 10, 11, 12).
+        val lunesCorto = HorarioSemanal.desde(listOf(horario(DayOfWeek.MONDAY, desde = 9, hasta = 13)))
+
+        val dia = ocupacion(
+            turnos = listOf(turno(inicio = instanteDeTurno(hora = 10), duracionMin = 60)),
+            horario = lunesCorto,
+        )
+
+        assertEquals(4, dia.horasDisponibles)
+        assertEquals(1, dia.horasOcupadas)
+    }
+
+    @Test
+    fun `un turno fuera de la ventana del dia cuenta como turno pero no como hora ocupada`() {
+        val lunesCorto = HorarioSemanal.desde(listOf(horario(DayOfWeek.MONDAY, desde = 9, hasta = 13)))
+
+        val dia = ocupacion(
+            turnos = listOf(turno(inicio = instanteDeTurno(hora = 18), duracionMin = 60)),
+            horario = lunesCorto,
+        )
+
+        assertEquals(1, dia.turnos)
+        assertEquals(0, dia.horasOcupadas)
+    }
+
+    @Test
+    fun `un dia cerrado no tiene horas disponibles ni ocupadas pero conserva sus turnos`() {
+        val lunesCerrado = HorarioSemanal.desde(listOf(horario(DayOfWeek.MONDAY, abierto = false)))
+
+        val dia = ocupacion(
+            turnos = listOf(turno(inicio = instanteDeTurno(hora = 10), duracionMin = 60)),
+            bloqueos = listOf(bloqueo(inicio = instanteDeTurno(hora = 12), fin = instanteDeTurno(hora = 14))),
+            horario = lunesCerrado,
+        )
+
+        assertTrue(dia.cerrado)
+        assertEquals(0, dia.horasDisponibles)
+        assertEquals(0, dia.horasOcupadas)
+        assertEquals(1, dia.turnos)
+        assertTrue(dia.tieneBloqueo)
+    }
+
+    @Test
+    fun `cada dia del periodo usa la ventana de su dia de la semana`() {
+        val semana = HorarioSemanal.desde(
+            listOf(
+                horario(DayOfWeek.MONDAY, desde = 9, hasta = 13),
+                horario(DayOfWeek.TUESDAY, abierto = false),
+            ),
+        )
+
+        val dias = calcularOcupacion(
+            listOf(FECHA_BASE, FECHA_BASE.plusDays(1), FECHA_BASE.plusDays(2)),
+            emptyList(),
+            emptyList(),
+            ZONA_BASE,
+            semana,
+        )
+
+        assertEquals(listOf(4, 0, 15), dias.map { it.horasDisponibles })
+        assertEquals(listOf(false, true, false), dias.map { it.cerrado })
+    }
+
+    @Test
+    fun `filasOcupadas de un dia cerrado es vacio`() {
+        assertEquals(
+            emptySet<Int>(),
+            filasOcupadas(
+                FECHA_BASE,
+                listOf(turno(inicio = instanteDeTurno(hora = 10))),
+                emptyList(),
+                ZONA_BASE,
+                null,
+            ),
+        )
     }
 }

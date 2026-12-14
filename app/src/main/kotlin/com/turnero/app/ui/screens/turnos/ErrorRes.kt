@@ -13,6 +13,7 @@ fun Throwable.aErrorResTurno(): Int = when (this) {
     is ErrorTurno.HorarioBloqueado -> R.string.error_turno_horario_bloqueado
     is ErrorTurno.EnElPasado -> R.string.error_turno_en_el_pasado
     is ErrorTurno.FueraDeVentana -> R.string.error_turno_fuera_de_ventana
+    is ErrorTurno.DiaCerrado -> R.string.error_turno_dia_cerrado
     is ErrorTurno.TransicionInvalida -> R.string.error_turno_transicion_invalida
     is ErrorTurno.NoExiste -> R.string.error_turno_no_existe
     else -> R.string.error_generico

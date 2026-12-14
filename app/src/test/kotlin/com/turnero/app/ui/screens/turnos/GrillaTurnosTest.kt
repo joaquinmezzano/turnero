@@ -3,6 +3,8 @@ package com.turnero.app.ui.screens.turnos
 import com.turnero.app.domain.model.Bloqueo
 import com.turnero.app.domain.model.EstadoTurno
 import com.turnero.app.domain.model.Turno
+import com.turnero.app.domain.model.VENTANA_POR_DEFECTO
+import com.turnero.app.domain.model.VentanaAtencion
 import com.turnero.app.testing.ZONA_BASE
 import com.turnero.app.testing.bloqueo
 import com.turnero.app.testing.instanteDeTurno
@@ -318,5 +320,69 @@ class GrillaTurnosTest {
         assertEquals(listOf(turno12), turnosDeLaCelda(celdas.first { it.fila == 4 }))
         assertTrue(celdas.first { it.fila == 4 }.bloqueos.isEmpty())
         assertEquals(15, filasOcupadasTotales(celdas))
+    }
+
+    // ------------------------------------------------------------------ rango del día (Slice 6)
+
+    private val nueveATrece = VentanaAtencion(LocalTime.of(9, 0), LocalTime.of(12, 0))
+
+    @Test
+    fun `sin turnos fuera el rango es exactamente la ventana`() {
+        val rango = rangoDeGrilla(nueveATrece, horasConTurnos = listOf(10))
+
+        assertEquals(RangoGrilla(LocalTime.of(9, 0), 4, emptySet()), rango)
+    }
+
+    @Test
+    fun `la ventana por defecto da las 15 filas de siempre`() {
+        val rango = rangoDeGrilla(VENTANA_POR_DEFECTO, emptyList())
+
+        assertEquals(LocalTime.of(8, 0), rango.horaInicio)
+        assertEquals(15, rango.totalFilas)
+    }
+
+    @Test
+    fun `un turno fuera de la ventana extiende el rango y sus filas quedan fuera de horario`() {
+        // Ventana 09-12, turno a las 15: filas 09..15, las 13, 14 y 15 fuera de horario.
+        val rango = rangoDeGrilla(nueveATrece, horasConTurnos = listOf(15))
+
+        assertEquals(LocalTime.of(9, 0), rango.horaInicio)
+        assertEquals(7, rango.totalFilas)
+        assertEquals(setOf(4, 5, 6), rango.filasFueraDeHorario)
+    }
+
+    @Test
+    fun `un turno antes de la apertura extiende el rango hacia arriba`() {
+        val rango = rangoDeGrilla(nueveATrece, horasConTurnos = listOf(7))
+
+        assertEquals(LocalTime.of(7, 0), rango.horaInicio)
+        assertEquals(setOf(0, 1), rango.filasFueraDeHorario)
+    }
+
+    @Test
+    fun `un dia cerrado sin turnos no tiene filas`() {
+        assertEquals(0, rangoDeGrilla(null, emptyList()).totalFilas)
+        assertTrue(construirGrilla(emptyList(), totalFilas = 0).isEmpty())
+    }
+
+    @Test
+    fun `un dia cerrado con turnos muestra solo sus horas, todas fuera de horario`() {
+        val rango = rangoDeGrilla(null, horasConTurnos = listOf(10, 11))
+
+        assertEquals(LocalTime.of(10, 0), rango.horaInicio)
+        assertEquals(2, rango.totalFilas)
+        assertEquals(setOf(0, 1), rango.filasFueraDeHorario)
+    }
+
+    @Test
+    fun `las celdas libres fuera de horario se marcan`() {
+        val celdas = construirGrilla(
+            turnos = emptyList(),
+            totalFilas = 3,
+            horaInicio = LocalTime.of(9, 0),
+            filasFueraDeHorario = setOf(2),
+        )
+
+        assertEquals(listOf(false, false, true), celdas.map { it.fueraDeHorario })
     }
 }
