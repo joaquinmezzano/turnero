@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 
 /**
  * Intents para contactar al cliente sin backend: WhatsApp, SMS, llamada y email.
@@ -20,18 +21,18 @@ object ContactIntents {
 
     fun whatsapp(numeroInternacional: String, mensaje: String?): Intent {
         val texto = mensaje?.takeIf { it.isNotBlank() }?.let { "?text=${Uri.encode(it)}" }.orEmpty()
-        return Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$numeroInternacional$texto"))
+        return Intent(Intent.ACTION_VIEW, "https://wa.me/$numeroInternacional$texto".toUri())
     }
 
     fun sms(numero: String, mensaje: String?): Intent =
-        Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${Uri.encode(numero)}")).apply {
+        Intent(Intent.ACTION_SENDTO, "smsto:${Uri.encode(numero)}".toUri()).apply {
             if (!mensaje.isNullOrBlank()) putExtra(EXTRA_SMS_BODY, mensaje)
         }
 
-    fun llamar(numero: String): Intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(numero)}"))
+    fun llamar(numero: String): Intent = Intent(Intent.ACTION_DIAL, "tel:${Uri.encode(numero)}".toUri())
 
     fun email(direccion: String, asunto: String?, mensaje: String?): Intent =
-        Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")).apply {
+        Intent(Intent.ACTION_SENDTO, "mailto:".toUri()).apply {
             putExtra(Intent.EXTRA_EMAIL, arrayOf(direccion))
             if (!asunto.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, asunto)
             if (!mensaje.isNullOrBlank()) putExtra(Intent.EXTRA_TEXT, mensaje)

@@ -8,6 +8,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.turnero.app.domain.apariencia.Apariencia
+import com.turnero.app.domain.apariencia.ModoTema
+import com.turnero.app.domain.apariencia.PreferenciasApariencia
 import com.turnero.app.domain.contacto.PreferenciasContacto
 import com.turnero.app.domain.recordatorio.Anticipacion
 import com.turnero.app.domain.recordatorio.PreferenciasRecordatorio
@@ -26,17 +29,19 @@ import javax.inject.Singleton
 private val Context.preferenciasTurnero: DataStore<Preferences> by preferencesDataStore(name = "preferencias")
 
 /**
- * Implementación DataStore de [PreferenciasRecordatorio] y [PreferenciasContacto]: todas las
- * preferencias de la app viven en un solo archivo.
+ * Implementación DataStore de [PreferenciasRecordatorio], [PreferenciasContacto] y
+ * [PreferenciasApariencia]: todas las preferencias de la app viven en un solo archivo.
  *
  * La anticipación se guarda en **minutos** y no por nombre de constante; `-1` significa "sin
  * recordatorio" (DataStore no guarda `null`). La plantilla de mensaje ausente significa "la
- * plantilla por defecto"; para volver a ella se **borra** la clave.
+ * plantilla por defecto"; para volver a ella se **borra** la clave. El modo de tema se guarda
+ * por **nombre** de constante: un nombre desconocido (renombrado en una versión futura) cae
+ * en el default en vez de romper.
  */
 @Singleton
 class PreferenciasDataStore @Inject constructor(
     @ApplicationContext private val context: Context,
-) : PreferenciasRecordatorio, PreferenciasContacto {
+) : PreferenciasRecordatorio, PreferenciasContacto, PreferenciasApariencia {
 
     private val store: DataStore<Preferences> get() = context.preferenciasTurnero
 
@@ -77,11 +82,32 @@ class PreferenciasDataStore @Inject constructor(
         store.edit { it[CLAVE_PREFIJO_PAIS] = prefijo }
     }
 
+    override val apariencia: Flow<Apariencia> = store.data
+        .map { prefs ->
+            Apariencia(
+                modo = prefs[CLAVE_MODO_TEMA]
+                    ?.let { nombre -> ModoTema.entries.firstOrNull { it.name == nombre } }
+                    ?: ModoTema.SISTEMA,
+                colorDinamico = prefs[CLAVE_COLOR_DINAMICO] ?: true,
+            )
+        }
+        .distinctUntilChanged()
+
+    override suspend fun guardarModoTema(modo: ModoTema) {
+        store.edit { it[CLAVE_MODO_TEMA] = modo.name }
+    }
+
+    override suspend fun guardarColorDinamico(activado: Boolean) {
+        store.edit { it[CLAVE_COLOR_DINAMICO] = activado }
+    }
+
     private companion object {
         const val SIN_RECORDATORIO = -1L
         val CLAVE_ANTICIPACION = longPreferencesKey("recordatorio_anticipacion_min")
         val CLAVE_PERMISO_PEDIDO = booleanPreferencesKey("permiso_notificaciones_pedido")
         val CLAVE_PLANTILLA = stringPreferencesKey("contacto_plantilla")
         val CLAVE_PREFIJO_PAIS = stringPreferencesKey("contacto_prefijo_pais")
+        val CLAVE_MODO_TEMA = stringPreferencesKey("apariencia_modo_tema")
+        val CLAVE_COLOR_DINAMICO = booleanPreferencesKey("apariencia_color_dinamico")
     }
 }

@@ -32,11 +32,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.turnero.app.R
+import com.turnero.app.ui.components.localeActual
 import com.turnero.app.domain.model.OcupacionDia
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.util.Locale
 
 /**
  * Resumen de la semana: una fila por día con la cantidad de turnos y la ocupación.
@@ -51,7 +51,7 @@ fun SemanaResumen(
     onAbrirDia: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val formatoDia = DateTimeFormatter.ofPattern("EEE d", Locale.getDefault())
+    val formatoDia = DateTimeFormatter.ofPattern("EEE d", localeActual())
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -150,7 +150,7 @@ private fun cantidadDeTurnos(turnos: Int): String = if (turnos == 0) {
  */
 @Composable
 internal fun descripcionDia(dia: OcupacionDia, esHoy: Boolean): String {
-    val locale = Locale.getDefault()
+    val locale = localeActual()
     val fecha = stringResource(
         R.string.turnos_resumen_fecha_desc,
         dia.fecha.dayOfWeek.getDisplayName(TextStyle.FULL, locale),
@@ -165,7 +165,12 @@ internal fun descripcionDia(dia: OcupacionDia, esHoy: Boolean): String {
             R.string.turnos_resumen_dia_desc,
             fecha,
             turnos,
-            stringResource(R.string.turnos_resumen_horas_desc, dia.horasOcupadas, dia.horasDisponibles),
+            pluralStringResource(
+                R.plurals.turnos_resumen_horas_desc,
+                dia.horasDisponibles,
+                dia.horasOcupadas,
+                dia.horasDisponibles,
+            ),
         )
     }
     val conBloqueo = if (dia.tieneBloqueo) stringResource(R.string.turnos_resumen_dia_desc_bloqueo, base) else base

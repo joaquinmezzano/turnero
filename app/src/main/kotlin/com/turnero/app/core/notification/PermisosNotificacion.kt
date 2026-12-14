@@ -5,7 +5,7 @@ import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Build
 import android.provider.Settings
 import androidx.annotation.ChecksSdkIntAtLeast
@@ -49,4 +49,4 @@ fun Context.intentAjustesNotificaciones(): Intent =
 /** Pantalla del sistema para conceder las alarmas exactas a esta app. */
 @RequiresApi(Build.VERSION_CODES.S)
 fun Context.intentPermisoAlarmasExactas(): Intent =
-    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))
+    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:$packageName".toUri())

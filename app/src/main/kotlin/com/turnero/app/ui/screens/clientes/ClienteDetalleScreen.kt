@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.turnero.app.R
+import com.turnero.app.ui.components.encabezado
 import com.turnero.app.domain.contacto.DestinosContacto
 import com.turnero.app.domain.model.Cliente
 import com.turnero.app.domain.model.EstadisticasCliente
@@ -66,10 +67,10 @@ fun ClienteDetalleScreen(
     onVolver: () -> Unit,
     onEditar: () -> Unit,
     onEliminar: () -> Unit,
+    modifier: Modifier = Modifier,
     onCreateTurno: () -> Unit = {},
     onAbrirTurno: (java.util.UUID) -> Unit = {},
     onSinAppContacto: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val cliente = uiState.cliente
     Scaffold(
@@ -226,6 +227,7 @@ private fun FichaCliente(
         Text(
             text = stringResource(R.string.cliente_detalle_notas),
             style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.encabezado(),
         )
         Text(
             text = cliente.notas ?: stringResource(R.string.cliente_detalle_sin_notas),
@@ -246,7 +248,11 @@ private fun FichaCliente(
 private fun EstadisticasCard(stats: EstadisticasCliente) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(text = stringResource(R.string.cliente_estadisticas_titulo), style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = stringResource(R.string.cliente_estadisticas_titulo),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.encabezado(),
+            )
             Text(text = stringResource(R.string.cliente_estadisticas_pendientes, stats.pendientes))
             Text(text = stringResource(R.string.cliente_estadisticas_confirmados, stats.confirmados))
             Text(text = stringResource(R.string.cliente_estadisticas_atendidos, stats.atendidos))
@@ -278,7 +284,11 @@ private fun HistorialTurnos(
     onAbrirTurno: (java.util.UUID) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(text = stringResource(R.string.cliente_historial_titulo), style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = stringResource(R.string.cliente_historial_titulo),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.encabezado(),
+        )
         if (turnos.isEmpty()) {
             Text(
                 text = stringResource(R.string.cliente_historial_vacio),

@@ -10,6 +10,8 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.turnero.app.domain.apariencia.Apariencia
+import com.turnero.app.domain.apariencia.ModoTema
 
 internal val LightColors = lightColorScheme(
     primary = Color(0xFF2E5E4E),
@@ -52,3 +54,15 @@ fun TurneroTheme(
         content = content,
     )
 }
+
+/** ¿Esta apariencia pinta en oscuro? En [ModoTema.SISTEMA] lo decide el teléfono. */
+@Composable
+fun Apariencia.esOscura(): Boolean = when (modo) {
+    ModoTema.SISTEMA -> isSystemInDarkTheme()
+    ModoTema.CLARO -> false
+    ModoTema.OSCURO -> true
+}
+
+/** El color dinámico existe desde Android 12; antes la opción no se ofrece. */
+val colorDinamicoDisponible: Boolean
+    get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S

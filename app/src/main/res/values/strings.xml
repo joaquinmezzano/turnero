@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
     <string name="app_name">Turnero</string>
 
     <!-- Barra inferior. -->
@@ -159,7 +159,11 @@
     </plurals>
     <!-- Fecha hablada para TalkBack: "lunes 14 de diciembre". -->
     <string name="turnos_resumen_fecha_desc">%1$s %2$d de %3$s</string>
-    <string name="turnos_resumen_horas_desc">%1$d de %2$d horas ocupadas</string>
+    <plurals name="turnos_resumen_horas_desc">
+        <item quantity="one">%1$d de %2$d hora ocupada</item>
+        <item quantity="many">%1$d de %2$d horas ocupadas</item>
+        <item quantity="other">%1$d de %2$d horas ocupadas</item>
+    </plurals>
     <!-- Descripción completa de un día del resumen: fecha, turnos y horas ocupadas. La
          ocupación se dice en palabras, nunca solo con color. -->
     <string name="turnos_resumen_dia_desc">%1$s, %2$s, %3$s</string>
@@ -273,6 +277,15 @@
     <string name="ajustes_alarmas_activar">Permitir alarmas exactas</string>
     <string name="ajustes_error_carga">No se pudieron cargar los ajustes. Intentá de nuevo en un momento.</string>
     <string name="ajustes_error_guardar">No se pudo guardar la anticipación. Intentá de nuevo.</string>
+
+    <!-- Slice 10: apariencia -->
+    <string name="ajustes_seccion_apariencia">Apariencia</string>
+    <string name="ajustes_tema_titulo">Tema</string>
+    <string name="tema_sistema">Igual que el teléfono</string>
+    <string name="tema_claro">Claro</string>
+    <string name="tema_oscuro">Oscuro</string>
+    <string name="ajustes_color_dinamico">Colores del fondo de pantalla</string>
+    <string name="ajustes_color_dinamico_ayuda">Usa la paleta de tu fondo de pantalla en vez de la de la app.</string>
 
     <!-- Slice 9: búsqueda y filtros -->
     <string name="busqueda_titulo">Buscar turnos</string>

@@ -3,6 +3,7 @@ package com.turnero.app.core.notification
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 import java.util.UUID
 
 /** Extra con el id del turno (texto) que lleva el intent de la notificación a `MainActivity`. */
@@ -25,7 +26,7 @@ private const val HOST_RECORDATORIO = "recordatorio"
  * `data` sí entra en la comparación: con un URI por turno, reprogramar es idempotente y
  * cancelar no necesita un request code.
  */
-fun uriRecordatorio(turnoId: UUID): Uri = Uri.parse("$ESQUEMA://$HOST_RECORDATORIO/$turnoId")
+fun uriRecordatorio(turnoId: UUID): Uri = "$ESQUEMA://$HOST_RECORDATORIO/$turnoId".toUri()
 
 /** Id del turno de un `turnero://recordatorio/<uuid>`, o `null` si el URI no es válido. */
 fun turnoIdDe(uri: Uri?): UUID? {

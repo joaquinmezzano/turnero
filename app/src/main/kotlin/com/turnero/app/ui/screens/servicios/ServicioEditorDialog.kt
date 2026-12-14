@@ -2,7 +2,7 @@ package com.turnero.app.ui.screens.servicios
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -72,7 +74,7 @@ fun ServicioEditorDialog(
         mutableStateOf(servicio?.precioCentavos?.aTextoPrecio().orEmpty())
     }
     var color by remember(servicio?.id) {
-        mutableStateOf(servicio?.color ?: ServicioColors.first().toArgb())
+        mutableIntStateOf(servicio?.color ?: ServicioColors.first().toArgb())
     }
     var intentarGuardar by remember(servicio?.id) { mutableStateOf(false) }
     val duracionMin = duracion.toIntOrNull()
@@ -215,7 +217,12 @@ private fun SelectorColor(colorSeleccionado: Int, onColorSeleccionado: (Int) -> 
                                     shape = CircleShape,
                                 )
                                 .clip(CircleShape)
-                                .clickable { onColorSeleccionado(argb) }
+                                // `selectable` y no `clickable`: TalkBack anuncia cuál está elegido.
+                                .selectable(
+                                    selected = seleccionado,
+                                    role = Role.RadioButton,
+                                    onClick = { onColorSeleccionado(argb) },
+                                )
                                 .semantics { contentDescription = descripcion },
                         )
                     }

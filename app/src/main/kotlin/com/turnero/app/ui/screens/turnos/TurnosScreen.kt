@@ -68,12 +68,12 @@ import com.turnero.app.core.notification.notificacionesPermitidas
 import com.turnero.app.core.notification.requierePermisoNotificaciones
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.turnero.app.R
+import com.turnero.app.ui.components.localeActual
 import com.turnero.app.domain.model.EstadoTurno
 import com.turnero.app.ui.theme.contenidoSobreServicio
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.util.UUID
 
 @Composable
@@ -335,7 +335,7 @@ private fun BarraSuperior(
  */
 @Composable
 private fun tituloDe(vista: VistaAgenda, fecha: LocalDate): String {
-    val locale = Locale.getDefault()
+    val locale = localeActual()
     return when (vista) {
         VistaAgenda.DIA -> fecha.format(FORMATO_FECHA)
         VistaAgenda.SEMANA -> {

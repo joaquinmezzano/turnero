@@ -1,6 +1,7 @@
 package com.turnero.app.ui.screens.ajustes
 
 import android.Manifest
+import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -29,6 +31,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -46,13 +49,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.turnero.app.R
+import com.turnero.app.ui.components.encabezado
 import com.turnero.app.core.notification.gestionaAlarmasExactas
 import com.turnero.app.core.notification.intentAjustesNotificaciones
 import com.turnero.app.core.notification.intentPermisoAlarmasExactas
 import com.turnero.app.core.notification.notificacionesPermitidas
 import com.turnero.app.core.notification.puedeProgramarAlarmasExactas
 import com.turnero.app.core.notification.requierePermisoNotificaciones
+import com.turnero.app.domain.apariencia.Apariencia
+import com.turnero.app.domain.apariencia.ModoTema
 import com.turnero.app.domain.recordatorio.Anticipacion
+import com.turnero.app.ui.theme.AparienciaViewModel
+import com.turnero.app.ui.theme.colorDinamicoDisponible
 
 /**
  * Conecta [AjustesViewModel] con [AjustesScreen] y resuelve lo que es de Android: el estado
@@ -64,8 +72,11 @@ fun AjustesRoute(
     onVolver: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: AjustesViewModel = hiltViewModel(),
+    aparienciaViewModel: AparienciaViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val apariencia by aparienciaViewModel.apariencia.collectAsStateWithLifecycle()
+    val errorApariencia by aparienciaViewModel.errorAlGuardar.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val refrescarPermisos = {
         viewModel.actualizarPermisos(
@@ -94,6 +105,13 @@ fun AjustesRoute(
             onEditarPrefijo = viewModel::editarPrefijo,
             onGuardarPrefijo = viewModel::guardarPrefijo,
         ),
+        estadoApariencia = EstadoApariencia(
+            apariencia = apariencia,
+            error = errorApariencia,
+            mostrarColorDinamico = colorDinamicoDisponible,
+            onCambiarModo = aparienciaViewModel::cambiarModo,
+            onCambiarColorDinamico = aparienciaViewModel::cambiarColorDinamico,
+        ),
         onActivarNotificaciones = {
             if (requierePermisoNotificaciones()) {
                 pedirPermiso.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -117,7 +135,19 @@ data class AccionesMensajes(
     val onGuardarPrefijo: () -> Unit = {},
 )
 
-/** Pintor de Ajustes: Recordatorios y Mensajes al cliente. Sin estado propio. */
+/**
+ * Sección Apariencia: el estado viene de `AparienciaViewModel`, no de [AjustesUiState], porque
+ * es la misma preferencia que aplica `MainActivity`. `apariencia == null` = todavía no se leyó.
+ */
+data class EstadoApariencia(
+    val apariencia: Apariencia? = null,
+    val error: Boolean = false,
+    val mostrarColorDinamico: Boolean = false,
+    val onCambiarModo: (ModoTema) -> Unit = {},
+    val onCambiarColorDinamico: (Boolean) -> Unit = {},
+)
+
+/** Pintor de Ajustes: Recordatorios, Mensajes al cliente y Apariencia. Sin estado propio. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AjustesScreen(
@@ -129,6 +159,7 @@ fun AjustesScreen(
     onActivarAlarmasExactas: () -> Unit,
     modifier: Modifier = Modifier,
     accionesMensajes: AccionesMensajes = AccionesMensajes(),
+    estadoApariencia: EstadoApariencia = EstadoApariencia(),
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -165,11 +196,7 @@ fun AjustesScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                text = stringResource(R.string.ajustes_seccion_recordatorios),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            TituloSeccion(R.string.ajustes_seccion_recordatorios)
             uiState.errorRes?.let {
                 Text(
                     text = stringResource(it),
@@ -200,19 +227,100 @@ fun AjustesScreen(
             }
             HorizontalDivider()
             SeccionMensajes(uiState, accionesMensajes)
+            estadoApariencia.apariencia?.let { apariencia ->
+                HorizontalDivider()
+                SeccionApariencia(apariencia, estadoApariencia)
+            }
         }
     }
+}
+
+@Composable
+private fun SeccionApariencia(apariencia: Apariencia, estado: EstadoApariencia) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TituloSeccion(R.string.ajustes_seccion_apariencia)
+        if (estado.error) {
+            Text(
+                text = stringResource(R.string.ajustes_error_guardar_contacto),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        Column(modifier = Modifier.selectableGroup()) {
+            Text(text = stringResource(R.string.ajustes_tema_titulo), style = MaterialTheme.typography.bodyLarge)
+            ModoTema.entries.forEach { modo ->
+                FilaRadio(
+                    texto = stringResource(modo.etiqueta()),
+                    seleccionada = modo == apariencia.modo,
+                    onClick = { estado.onCambiarModo(modo) },
+                )
+            }
+        }
+        if (estado.mostrarColorDinamico) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = apariencia.colorDinamico,
+                        role = Role.Switch,
+                        onValueChange = estado.onCambiarColorDinamico,
+                    )
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.ajustes_color_dinamico), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = stringResource(R.string.ajustes_color_dinamico_ayuda),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                // La fila es el control (`toggleable`): el switch no tiene click propio para que
+                // TalkBack lea la fila entera como un solo elemento.
+                Switch(checked = apariencia.colorDinamico, onCheckedChange = null)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TituloSeccion(@StringRes texto: Int) {
+    Text(
+        text = stringResource(texto),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.encabezado(),
+    )
+}
+
+@Composable
+private fun FilaRadio(texto: String, seleccionada: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = seleccionada, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // El `Row` es el control: el `RadioButton` no tiene click propio para que TalkBack lea
+        // la fila entera como un solo elemento.
+        RadioButton(selected = seleccionada, onClick = null)
+        Text(text = texto, modifier = Modifier.padding(start = 12.dp))
+    }
+}
+
+private fun ModoTema.etiqueta(): Int = when (this) {
+    ModoTema.SISTEMA -> R.string.tema_sistema
+    ModoTema.CLARO -> R.string.tema_claro
+    ModoTema.OSCURO -> R.string.tema_oscuro
 }
 
 @Composable
 private fun SeccionMensajes(uiState: AjustesUiState, acciones: AccionesMensajes) {
     val plantillaPorDefecto = stringResource(R.string.contacto_plantilla_por_defecto)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = stringResource(R.string.ajustes_seccion_mensajes),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
+        TituloSeccion(R.string.ajustes_seccion_mensajes)
         uiState.errorContactoRes?.let {
             Text(
                 text = stringResource(it),
@@ -262,22 +370,11 @@ private fun SelectorAnticipacion(uiState: AjustesUiState, onCambiar: (Anticipaci
             style = MaterialTheme.typography.bodyLarge,
         )
         uiState.opciones.forEach { opcion ->
-            val seleccionada = opcion == uiState.anticipacion
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectable(selected = seleccionada, role = Role.RadioButton, onClick = { onCambiar(opcion) })
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // El `Row` es el control: el `RadioButton` no tiene click propio para que
-                // TalkBack lea la fila entera como un solo elemento.
-                RadioButton(selected = seleccionada, onClick = null)
-                Text(
-                    text = stringResource(opcion.etiqueta()),
-                    modifier = Modifier.padding(start = 12.dp),
-                )
-            }
+            FilaRadio(
+                texto = stringResource(opcion.etiqueta()),
+                seleccionada = opcion == uiState.anticipacion,
+                onClick = { onCambiar(opcion) },
+            )
         }
     }
 }

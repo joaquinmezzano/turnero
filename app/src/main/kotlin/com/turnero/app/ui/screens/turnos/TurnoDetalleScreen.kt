@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.turnero.app.R
+import com.turnero.app.ui.components.encabezado
 import com.turnero.app.domain.contacto.DatosMensaje
 import com.turnero.app.domain.contacto.PlantillaMensaje
 import com.turnero.app.domain.model.AccionTurno
@@ -91,8 +92,8 @@ fun TurnoDetalleScreen(
     onVolver: () -> Unit,
     onEditar: (UUID) -> Unit,
     onEjecutarAccion: (AccionTurno) -> Unit,
-    onSinAppContacto: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onSinAppContacto: () -> Unit = {},
 ) {
     val turno = uiState.turno
     Scaffold(
@@ -195,6 +196,7 @@ private fun CuerpoDetalle(
             Text(
                 text = stringResource(R.string.turnos_detalle_contactar, uiState.clienteNombre),
                 style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.encabezado(),
             )
             AccionesContacto(
                 destinos = uiState.destinos,

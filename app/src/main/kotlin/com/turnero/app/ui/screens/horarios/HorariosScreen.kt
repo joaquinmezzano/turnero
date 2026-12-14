@@ -44,13 +44,13 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.turnero.app.R
+import com.turnero.app.ui.components.localeActual
 import com.turnero.app.domain.model.HORA_MAXIMA_HORARIO
 import com.turnero.app.domain.model.HORA_MINIMA_HORARIO
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.util.Locale
 
 /** Conecta [HorariosViewModel] con [HorariosScreen]. */
 @Composable
@@ -170,7 +170,7 @@ private fun FilaHorario(
     onCambiarInicio: (LocalTime) -> Unit,
     onCambiarFin: (LocalTime) -> Unit,
 ) {
-    val locale = Locale.getDefault()
+    val locale = localeActual()
     val nombreDia = horario.dia.getDisplayName(TextStyle.FULL, locale)
     val abiertoDesc = stringResource(R.string.horarios_abierto_desc, nombreDia)
     Card(modifier = Modifier.fillMaxWidth()) {
