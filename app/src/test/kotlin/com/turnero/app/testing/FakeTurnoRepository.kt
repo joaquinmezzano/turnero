@@ -5,9 +5,11 @@ import com.turnero.app.domain.model.EstadoTurno
 import com.turnero.app.domain.model.EstadisticasCliente
 import com.turnero.app.domain.model.Turno
 import com.turnero.app.domain.model.TurnoConServicio
+import com.turnero.app.domain.recordatorio.TurnoParaRecordatorio
 import com.turnero.app.domain.repository.TurnoRepository
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
@@ -79,6 +81,18 @@ class FakeTurnoRepository : TurnoRepository {
     /** Colecciones abiertas en total, incluidas las ya terminadas o canceladas. */
     var coleccionesIniciadas: Int = 0
         private set
+
+    /**
+     * Fuente de [observarParaRecordatorios]. Es un `StateFlow` y no un canal: la
+     * sincronizacion de recordatorios lee "el estado actual" con `first()` y tambien lo
+     * observa, y los dos usos necesitan el ultimo valor. El falso **no** filtra estados:
+     * el filtro de estados que bloquean es del SQL (cubierto en `androidTest`) y la regla
+     * de dominio vuelve a filtrarlos en `CalcularRecordatoriosUseCase`.
+     */
+    val paraRecordatorios = MutableStateFlow<List<TurnoParaRecordatorio>>(emptyList())
+
+    /** Rangos `[desde, hasta)` con los que se pidio `observarParaRecordatorios`, en orden. */
+    val rangosRecordatorios = mutableListOf<Pair<Instant, Instant>>()
 
     /** Turnos no liberados, en orden de insercion. */
     fun vivos(): List<Turno> = almacen.values.filter { it.deletedAt == null }
@@ -159,6 +173,17 @@ class FakeTurnoRepository : TurnoRepository {
         consultaDeEstadisticas.receiveAsFlow()
             .onStart { empezar() }
             .onCompletion { coleccionesActivas-- }
+
+    override fun observarParaRecordatorios(desde: Instant, hasta: Instant): Flow<List<TurnoParaRecordatorio>> {
+        rangosRecordatorios += desde to hasta
+        return paraRecordatorios.map { filas -> filas.filter { it.inicio >= desde && it.inicio < hasta } }
+    }
+
+    override suspend fun obtenerParaRecordatorio(id: UUID): Result<TurnoParaRecordatorio?> {
+        llamadas += "obtenerParaRecordatorio"
+        falloObtenerPorId?.let { return Result.failure(it) }
+        return Result.success(paraRecordatorios.value.firstOrNull { it.turnoId == id })
+    }
 
     override suspend fun obtenerPorId(id: UUID): Result<Turno?> {
         llamadas += "obtenerPorId"

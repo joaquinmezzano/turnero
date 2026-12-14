@@ -2,10 +2,12 @@ package com.turnero.app.data.mapper
 
 import com.turnero.app.data.local.entity.TurnoEntity
 import com.turnero.app.data.local.projection.TurnoConServicioFila
+import com.turnero.app.data.local.projection.TurnoRecordatorioFila
 import com.turnero.app.data.local.projection.UltimaVisitaFila
 import com.turnero.app.domain.model.EstadisticasCliente
 import com.turnero.app.domain.model.Turno
 import com.turnero.app.domain.model.TurnoConServicio
+import com.turnero.app.domain.recordatorio.TurnoParaRecordatorio
 
 /**
  * Entity <-> Domain.
@@ -70,4 +72,12 @@ fun TurnoConServicioFila.toDomain(): TurnoConServicio = TurnoConServicio(
     ).toDomain(),
     servicioNombre = servicioNombre,
     servicioColor = servicioColor,
+)
+
+fun TurnoRecordatorioFila.toDomain(): TurnoParaRecordatorio = TurnoParaRecordatorio(
+    turnoId = id,
+    inicio = inicio,
+    estado = estado,
+    clienteNombre = clienteNombre,
+    servicioNombre = servicioNombre,
 )

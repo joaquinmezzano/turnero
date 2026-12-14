@@ -14,6 +14,8 @@ import com.turnero.app.domain.model.Turno
 import com.turnero.app.domain.model.TurnoConServicio
 import com.turnero.app.domain.model.bloqueaHorario
 import com.turnero.app.domain.model.fin
+import com.turnero.app.domain.recordatorio.ESTADOS_A_RECORDAR
+import com.turnero.app.domain.recordatorio.TurnoParaRecordatorio
 import com.turnero.app.domain.repository.TurnoRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -66,6 +68,15 @@ class TurnoRepositoryImpl @Inject constructor(
                 conteos = conteos.associate { it.estado to it.cantidad },
                 ultimaVisita = ultimaVisita.firstOrNull()?.toDomain(),
             )
+        }
+
+    override fun observarParaRecordatorios(desde: Instant, hasta: Instant): Flow<List<TurnoParaRecordatorio>> =
+        dao.observarDesde(desde, hasta, NOMBRES_DE_LOS_ESTADOS_A_RECORDAR)
+            .map { filas -> filas.map { it.toDomain() } }
+
+    override suspend fun obtenerParaRecordatorio(id: UUID): Result<TurnoParaRecordatorio?> =
+        capturandoErrores {
+            dao.obtenerParaRecordatorio(id)?.toDomain()
         }
 
     override suspend fun obtenerPorId(id: UUID): Result<Turno?> = capturandoErrores {
@@ -184,3 +195,6 @@ class TurnoRepositoryImpl @Inject constructor(
         if (bloqueos.isNotEmpty()) throw ErrorTurno.HorarioBloqueado
     }
 }
+
+/** Los estados a recordar como nombres, porque `estado` es TEXT en la base. */
+private val NOMBRES_DE_LOS_ESTADOS_A_RECORDAR: List<String> = ESTADOS_A_RECORDAR.map { it.name }
