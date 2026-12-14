@@ -159,7 +159,11 @@ core/    transversales (datetime, intent, notification)
 
 ## UI (Compose)
 
-- **Cero strings hardcodeados.** Todo vía `stringResource()` → `res/values/strings.xml`. La Fase 3 promete localización; retrofitear strings en ~15 pantallas es el error más caro del proyecto. `MainActivity` es la única excepción temporal.
+- **Cero strings hardcodeados.** Todo vía `stringResource()` → `res/values/strings.xml`. La Fase 3 promete localización; retrofitear strings en ~15 pantallas es el error más caro del proyecto.
+- **Idioma observable:** en un composable usá `localeActual()` (`ui/components`), nunca `Locale.getDefault()` (lint `NonObservableLocale`, que es error).
+- **Tema:** lo aplica `MainActivity` desde `AparienciaViewModel` (`ui/theme`); las pantallas nunca deciden claro/oscuro. Las preferencias viven todas en `PreferenciasDataStore`, con los bindings en `di/PreferenciasModule.kt` (y `RecordatoriosModule`).
+- Títulos de sección con `Modifier.encabezado()`; opciones elegibles con `selectable`/`toggleable` en la fila, no `clickable`.
+- `./gradlew lintDebug` tiene que terminar sin errores (los avisos de versiones son esperados: el toolchain está fijado).
 - Sin colores literales (`Color.Red`, `0xFF...`) en screens: usá `MaterialTheme.colorScheme`.
 - `state hoisting`: el state vive en el ViewModel, el composable solo lo pinta.
 - `key =` en todo `LazyColumn` con items dinámicos.

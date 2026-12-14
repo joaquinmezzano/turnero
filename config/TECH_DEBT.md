@@ -787,3 +787,24 @@ pasó sigue en "Próximos" hasta el próximo cambio de filtro o de datos.
 
 **Disparador.** Que alguien deje la búsqueda abierta durante horas y lo note; se resuelve
 re-emitiendo el filtro con un tick por minuto.
+
+---
+
+## Slice 10 — Tema y pulido
+
+### Sin test de UI del cambio de tema
+
+**Qué.** `MainActivity` aplica el tema y vuelve a configurar las barras del sistema; no hay
+test instrumentado que lo verifique, solo el del ViewModel.
+
+**Disparador.** Un bug visual de contraste en las barras, o el primer test de Compose UI de
+`MainActivity`.
+
+---
+
+### `mipmap-anydpi-v26` innecesario según lint
+
+**Qué.** Con `minSdk 26` el calificador `-v26` sobra, pero renombrar la carpeta a
+`mipmap-anydpi` hace fallar `processDebugResources` (no encuentra `ic_launcher`).
+
+**Disparador.** Un bump de AGP: probar de nuevo el renombre.

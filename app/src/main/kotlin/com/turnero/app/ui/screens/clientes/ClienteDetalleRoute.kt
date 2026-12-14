@@ -29,9 +29,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun ClienteDetalleRoute(
     onVolver: () -> Unit,
+    modifier: Modifier = Modifier,
     onCreateTurno: (java.util.UUID) -> Unit = {},
     onAbrirTurno: (java.util.UUID) -> Unit = {},
-    modifier: Modifier = Modifier,
     viewModel: ClienteDetalleViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()

@@ -38,7 +38,7 @@ domain/contacto/
   ErrorContacto
 core/intent/ContactIntents.kt       ← arma los Intents; Context.abrirContacto() atrapa ActivityNotFound
 data/preferencias/PreferenciasDataStore ← ahora implementa también PreferenciasContacto
-di/ContactoModule.kt
+di/ContactoModule.kt               ← desde el Slice 10, di/PreferenciasModule.kt
 ui/components/AccionesContacto.kt   ← FlowRow con los botones que tienen destino
 ```
 

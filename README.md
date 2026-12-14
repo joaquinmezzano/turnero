@@ -527,7 +527,7 @@ imagen es la forma de validar el requisito en runtime.
 
 ## Roadmap hacia el MVP
 
-Once slices, en orden. Cada uno termina con
+Once slices, en orden. **Los once están implementados** (diciembre 2026). Cada uno termina con
 `./gradlew clean assembleDebug testDebugUnitTest detekt` en verde y es un PR.
 
 | # | Slice | Entregable |

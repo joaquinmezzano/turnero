@@ -34,13 +34,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.turnero.app.R
+import com.turnero.app.ui.components.localeActual
 import com.turnero.app.domain.model.OcupacionDia
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
-import java.util.Locale
 
 /**
  * Semanas (lunes a domingo) que cubren [mes], incluidos los días de relleno de los meses
@@ -127,7 +127,7 @@ fun MesCalendario(
 
 @Composable
 private fun EncabezadoDias() {
-    val locale = Locale.getDefault()
+    val locale = localeActual()
     // Encabezado visual: TalkBack ya oye el nombre del día en cada celda.
     Row(modifier = Modifier.clearAndSetSemantics {}) {
         DIAS_DESDE_LUNES.forEach { dia ->
