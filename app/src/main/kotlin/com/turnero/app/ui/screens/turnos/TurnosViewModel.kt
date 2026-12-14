@@ -7,14 +7,18 @@ import com.turnero.app.core.datetime.ZonaHorariaProvider
 import com.turnero.app.R
 import com.turnero.app.domain.model.Bloqueo
 import com.turnero.app.domain.model.Cliente
+import com.turnero.app.domain.model.Turno
 import com.turnero.app.domain.model.TurnoConServicio
-import com.turnero.app.domain.model.bloqueaHorario
+import com.turnero.app.domain.model.VENTANA_POR_DEFECTO
+import com.turnero.app.domain.model.filasOcupadas
+import com.turnero.app.domain.model.totalFilas
 import com.turnero.app.domain.usecase.ActualizarBloqueoUseCase
 import com.turnero.app.domain.usecase.CrearBloqueoUseCase
 import com.turnero.app.domain.usecase.EliminarBloqueoUseCase
 import com.turnero.app.domain.usecase.ObtenerAgendaDiaUseCase
 import com.turnero.app.domain.usecase.ObtenerBloqueosDelDiaUseCase
 import com.turnero.app.domain.usecase.ObtenerClientesUseCase
+import com.turnero.app.domain.usecase.ObtenerOcupacionUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,7 +37,11 @@ import java.util.UUID
 import javax.inject.Inject
 
 /**
- * Hub de turnos: la grilla de 15 horas agendables más los bloqueos del día.
+ * Hub de turnos: la grilla de 15 horas agendables más los bloqueos del día, y los resúmenes
+ * de ocupación de semana y mes ([VistaAgenda]).
+ *
+ * Un solo ViewModel para las tres vistas: es dueño de la fecha ancla y del `cargaJob`, así
+ * que nunca hay dos colecciones vivas (la del día y la de un resumen).
  *
  * `TurnoConFila` enriquece el `Turno` de dominio con la fila de la grilla en la que
  * arranca, cuántas celdas ocupa y las horas reales de inicio y fin (la de fin puede ser
@@ -50,6 +58,7 @@ class TurnosViewModel @Inject constructor(
     private val obtenerAgendaDia: ObtenerAgendaDiaUseCase,
     private val obtenerBloqueosDelDia: ObtenerBloqueosDelDiaUseCase,
     private val obtenerClientes: ObtenerClientesUseCase,
+    private val obtenerOcupacion: ObtenerOcupacionUseCase,
     private val crearBloqueoUseCase: CrearBloqueoUseCase,
     private val actualizarBloqueoUseCase: ActualizarBloqueoUseCase,
     private val eliminarBloqueoUseCase: EliminarBloqueoUseCase,
@@ -59,27 +68,114 @@ class TurnosViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(
         TurnosUiState(
-            fecha = clock.now().atZone(zonaHoraria.zona()).toLocalDate(),
+            fecha = hoy(),
+            horasVentana = TOTAL_FILAS,
         ),
     )
     val uiState: StateFlow<TurnosUiState> = _uiState.asStateFlow()
 
-    /** La carga de un día se cancela antes de abrir la del siguiente. */
+    /** La carga anterior (día o resumen) se cancela antes de abrir la siguiente. */
     private var cargaJob: Job? = null
 
     init {
         cargar()
     }
 
-    fun irDiaSiguiente() {
-        _uiState.update { it.copy(fecha = it.fecha.plusDays(1), cargando = true) }
+    /** ±1 día, semana o mes según la vista activa. */
+    fun irPeriodoSiguiente() = navegar { it.copy(fecha = desplazar(it.vista, it.fecha, 1)) }
+
+    fun irPeriodoAnterior() = navegar { it.copy(fecha = desplazar(it.vista, it.fecha, -1)) }
+
+    /** Cambia de vista conservando la fecha ancla. Elegir explícitamente una vista olvida el origen. */
+    fun cambiarVista(vista: VistaAgenda) {
+        val actual = _uiState.value
+        if (actual.vista == vista && actual.vistaOrigen == null) return
+        navegar { it.copy(vista = vista, vistaOrigen = null) }
+    }
+
+    /** Abre la agenda de [fecha] recordando desde qué resumen se llegó, para poder volver. */
+    fun abrirDia(fecha: LocalDate) = navegar {
+        it.copy(
+            vista = VistaAgenda.DIA,
+            fecha = fecha,
+            vistaOrigen = it.vista.takeIf { vista -> vista != VistaAgenda.DIA },
+        )
+    }
+
+    /**
+     * Vuelve al resumen desde el que se abrió el día, **conservando la fecha**: se ve la
+     * semana o el mes que contiene el día visible. Sin origen no hace nada.
+     */
+    fun volverAlResumen() {
+        val origen = _uiState.value.vistaOrigen ?: return
+        navegar { it.copy(vista = origen, vistaOrigen = null) }
+    }
+
+    /**
+     * Aplica un cambio de vista o de fecha y recarga.
+     *
+     * Al cambiar de vista se limpia el contenido de la anterior (no se pinta la grilla de un
+     * día bajo el título de un mes) y el diálogo de bloqueo se descarta si se sale de Día.
+     */
+    private fun navegar(cambio: (TurnosUiState) -> TurnosUiState) {
+        _uiState.update { anterior ->
+            val nuevo = cambio(anterior).copy(cargando = true)
+            when {
+                nuevo.vista == anterior.vista -> nuevo
+                nuevo.vista == VistaAgenda.DIA -> nuevo.copy(resumen = emptyList())
+                else -> nuevo.copy(
+                    turnos = emptyList(),
+                    bloqueos = emptyList(),
+                    proximaHoraLibre = null,
+                    dialogo = null,
+                )
+            }
+        }
         cargar()
     }
 
-    fun irDiaAnterior() {
-        _uiState.update { it.copy(fecha = it.fecha.minusDays(1), cargando = true) }
-        cargar()
+    /** Colecciona lo que pide la vista activa, cancelando siempre la colección anterior. */
+    private fun cargar() {
+        cargaJob?.cancel()
+        _uiState.update { it.copy(hoy = hoy()) }
+        val estado = _uiState.value
+        cargaJob = when (estado.vista) {
+            VistaAgenda.DIA -> cargarDia(estado.fecha)
+            VistaAgenda.SEMANA, VistaAgenda.MES -> cargarResumen(estado.vista, estado.fecha)
+        }
     }
+
+    /**
+     * Ocupación de cada día del período.
+     *
+     * Un error deja `resumen` vacío **con** `errorCargaRes`: un resumen vacío sin error
+     * afirmaría "semana libre", que sería mentira.
+     */
+    private fun cargarResumen(vista: VistaAgenda, fecha: LocalDate): Job = viewModelScope.launch {
+        val (desde, hasta) = periodoDe(vista, fecha)
+        obtenerOcupacion(desde, hasta)
+            .catch { marcarErrorDeCarga() }
+            .collect { resumen ->
+                _uiState.update {
+                    it.copy(resumen = resumen, cargando = false, errorCargaRes = null)
+                }
+            }
+    }
+
+    private fun marcarErrorDeCarga() {
+        _uiState.update {
+            it.copy(
+                cargando = false,
+                turnos = emptyList(),
+                bloqueos = emptyList(),
+                resumen = emptyList(),
+                proximaHoraLibre = null,
+                errorCargaRes = R.string.error_generico,
+            )
+        }
+    }
+
+    private fun hoy(): LocalDate = clock.now().atZone(zonaHoraria.zona()).toLocalDate()
 
     /**
      * Suscribe la agenda del día (turnos con servicio resuelto), los bloqueos y el catálogo
@@ -93,53 +189,41 @@ class TurnosViewModel @Inject constructor(
      * `combine` vivo empujando los turnos del día viejo cuando cualquiera de las fuentes
      * re-emitiera, y la grilla mostraría datos de ayer bajo la fecha de hoy.
      */
-    private fun cargar() {
-        cargaJob?.cancel()
-        cargaJob = viewModelScope.launch {
-            val fecha = _uiState.value.fecha
-            val zona = zonaHoraria.zona()
-            combine(
-                obtenerAgendaDia(fecha),
-                obtenerBloqueosDelDia(fecha),
-                obtenerClientes(),
-            ) { turnos, bloqueos, clientes ->
-                val clientesMap = clientes.associateBy { it.id }
-                val turnosConFila = turnos.mapNotNull { conServicio ->
-                    conServicio.toConFila(clientesMap, zona)
-                }.sortedBy { it.turno.inicio }
-                val bloqueosConFila = bloqueos
-                    .mapNotNull { it.toConFila(fecha, zona) }
-                    .sortedBy { it.bloqueo.inicio }
+    private fun cargarDia(fecha: LocalDate): Job = viewModelScope.launch {
+        val zona = zonaHoraria.zona()
+        combine(
+            obtenerAgendaDia(fecha),
+            obtenerBloqueosDelDia(fecha),
+            obtenerClientes(),
+        ) { turnos, bloqueos, clientes ->
+            val clientesMap = clientes.associateBy { it.id }
+            val turnosConFila = turnos.mapNotNull { conServicio ->
+                conServicio.toConFila(clientesMap, zona)
+            }.sortedBy { it.turno.inicio }
+            val bloqueosConFila = bloqueos
+                .mapNotNull { it.toConFila(fecha, zona) }
+                .sortedBy { it.bloqueo.inicio }
 
-                Triple(
-                    turnosConFila,
-                    bloqueosConFila,
-                    proximaHoraLibre(fecha, turnosConFila, bloqueosConFila, clock.now(), zona),
+            Triple(
+                turnosConFila,
+                bloqueosConFila,
+                proximaHoraLibre(fecha, turnos.map { it.turno }, bloqueos, clock.now(), zona),
+            )
+        }.catch {
+            // `catch` es terminal: si no se limpiaran las listas, la grilla pintaria los
+            // datos del dia anterior bajo la fecha nueva. Ademas el error va a
+            // `errorCargaRes`, que no lo borra el snackbar, para que quede el cartel con
+            // "Reintentar" en vez de 15 horas falsamente libres.
+            marcarErrorDeCarga()
+        }.collect { (turnos, bloqueos, proxima) ->
+            _uiState.update {
+                it.copy(
+                    turnos = turnos,
+                    bloqueos = bloqueos,
+                    proximaHoraLibre = proxima,
+                    cargando = false,
+                    errorCargaRes = null,
                 )
-            }.catch {
-                // `catch` es terminal: si no se limpiaran las listas, la grilla pintaria los
-                // datos del dia anterior bajo la fecha nueva. Ademas el error va a
-                // `errorCargaRes`, que no lo borra el snackbar, para que quede el cartel con
-                // "Reintentar" en vez de 15 horas falsamente libres.
-                _uiState.update {
-                    it.copy(
-                        cargando = false,
-                        turnos = emptyList(),
-                        bloqueos = emptyList(),
-                        proximaHoraLibre = null,
-                        errorCargaRes = R.string.error_generico,
-                    )
-                }
-            }.collect { (turnos, bloqueos, proxima) ->
-                _uiState.update {
-                    it.copy(
-                        turnos = turnos,
-                        bloqueos = bloqueos,
-                        proximaHoraLibre = proxima,
-                        cargando = false,
-                        errorCargaRes = null,
-                    )
-                }
             }
         }
     }
@@ -302,23 +386,20 @@ class TurnosViewModel @Inject constructor(
      * Primera hora del día visible que no está ocupada por un turno bloqueante ni por un
      * bloqueo, y que no quedó en el pasado.
      *
+     * Las filas ocupadas salen de [filasOcupadas], la misma regla de `domain` que usan los
+     * resúmenes de semana y mes: la grilla y el resumen no pueden contradecirse.
+     *
      * No hay reloj que avance solo: se recalcula cuando cambia la agenda o el día. Queda
      * anotado como deuda menor (ver spec §8).
      */
     private fun proximaHoraLibre(
         fecha: LocalDate,
-        turnos: List<TurnoConFila>,
-        bloqueos: List<BloqueoConFila>,
+        turnos: List<Turno>,
+        bloqueos: List<Bloqueo>,
         ahora: Instant,
         zona: ZoneId,
     ): LocalTime? {
-        val ocupadas = mutableSetOf<Int>()
-        turnos.filter { bloqueaHorario(it.turno.estado) }.forEach { turno ->
-            repeat(turno.filasOcupadas) { ocupadas += turno.filaInicio + it }
-        }
-        bloqueos.forEach { bloqueo ->
-            repeat(bloqueo.filasOcupadas) { ocupadas += bloqueo.filaInicio + it }
-        }
+        val ocupadas = filasOcupadas(fecha, turnos, bloqueos, zona, VENTANA)
         return (0 until TOTAL_FILAS)
             .map { fila -> HORA_INICIO.plusHours(fila.toLong()) }
             .firstOrNull { hora ->
@@ -329,10 +410,15 @@ class TurnosViewModel @Inject constructor(
     }
 
     companion object {
-        private val HORA_INICIO = LocalTime.of(8, 0)
+        /**
+         * Ventana fija de la grilla. No se inyecta todavía: la grilla (`construirGrilla`) es
+         * de 15 filas fijas hasta el Slice 6, que la reemplaza por el horario de cada día.
+         */
+        private val VENTANA = VENTANA_POR_DEFECTO
+        private val HORA_INICIO: LocalTime = VENTANA.desde
 
         /** Fin exclusivo de la ventana: las 23:00 cubren la última fila, las 22:00. */
-        private val HORA_FIN = LocalTime.of(23, 0)
-        private const val TOTAL_FILAS = 15
+        private val HORA_FIN: LocalTime = VENTANA.hasta.plusHours(1)
+        private val TOTAL_FILAS = VENTANA.totalFilas()
     }
 }
