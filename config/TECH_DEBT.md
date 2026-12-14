@@ -483,6 +483,10 @@ implementación sin tocar los call sites.
 
 **Disparador.** Slice 6: `HorarioAtencion` por día de semana.
 
+**Pagada en el Slice 6.** Los use cases leen la ventana del día desde
+`HorarioAtencionRepository.obtenerVentana(dia)`; `provideVentanaAtencion()` se borró de
+`ClockModule` y un día cerrado devuelve `ErrorTurno.DiaCerrado`.
+
 ---
 
 ### Excepción deliberada a `servicios.deletedAt` en los JOIN de turnos
@@ -510,6 +514,10 @@ el profesional atiende distinto ese día.
 del Slice 3 es una lista de horas agendables, no una agenda con huecos.
 
 **Disparador.** Slice 6: las filas de la grilla pasan a derivarse del horario del día.
+
+**Pagada en el Slice 6.** `rangoDeGrilla` arma las filas desde la ventana del día, extendidas
+a las horas con turnos fuera de horario (pintadas atenuadas y sin menú); un día cerrado sin
+turnos muestra el cartel "Cerrado".
 
 ---
 
@@ -574,6 +582,10 @@ sin turno ni bloqueo. No hay horario de atención real.
 
 **Disparador.** Slice 6: `HorarioAtencion` y `ObtenerHuecosDisponiblesUseCase`.
 
+**Pagada en el Slice 6.** "Hueco" es ahora `huecosDisponibles` de `domain` (ventana del día,
+menos ocupadas, menos pasadas), expuesta por `ObtenerHuecosDisponiblesUseCase` y usada por el
+FAB de la agenda.
+
 ---
 
 ### El diálogo de bloqueo no sobrevive a la muerte del proceso
@@ -629,4 +641,45 @@ Día, en la fecha de hoy.
 dato.
 
 **Disparador.** Reportes de usuarios.
+
+---
+
+## Slice 6 — Horarios de atención
+
+Las tres deudas de la §6 de `docs/superpowers/specs/2026-12-14-slice-6-horarios-huecos-design.md`.
+
+### Una sola franja por día (sin turno cortado)
+
+**Qué.** `HorarioAtencion` tiene una única franja `[horaInicio, horaFin)` por día de semana.
+Un horario de 9 a 13 y de 15 a 19 se carga como 9 a 19 con un bloqueo de 13 a 15, uno por
+día.
+
+**Por qué se puede postergar.** El bloqueo resuelve el caso sin pérdida de datos, y el
+modelo de una franja mantiene simples la grilla, los huecos y la ocupación.
+
+**Disparador.** Un profesional que corta al mediodía todos los días.
+
+---
+
+### Sin excepciones de horario por fecha
+
+**Qué.** El horario es por día de la semana; no hay "este sábado puntual abro" ni "este
+martes cierro" sin tocar el horario de todos los martes.
+
+**Por qué se puede postergar.** Se resuelve hoy con un bloqueo (cerrar una fecha) o abriendo
+y volviendo a cerrar el día en la pantalla de horarios (abrir una fecha).
+
+**Disparador.** Usuarios que abren o cierran fechas sueltas con frecuencia.
+
+---
+
+### Cambiar el horario no avisa de los turnos que quedan fuera
+
+**Qué.** Achicar el horario o cerrar un día no avisa ni mueve los turnos ya agendados que
+quedan fuera. La grilla los sigue mostrando, en filas marcadas fuera de horario.
+
+**Por qué se puede postergar.** Los turnos no se pierden ni se invalidan: siguen visibles en
+la agenda del día y en el conteo del resumen.
+
+**Disparador.** Primer reporte de un turno "perdido" fuera de horario.
 
