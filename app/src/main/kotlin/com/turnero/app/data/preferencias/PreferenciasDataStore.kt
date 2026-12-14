@@ -6,7 +6,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.turnero.app.domain.contacto.PreferenciasContacto
 import com.turnero.app.domain.recordatorio.Anticipacion
 import com.turnero.app.domain.recordatorio.PreferenciasRecordatorio
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -24,16 +26,17 @@ import javax.inject.Singleton
 private val Context.preferenciasTurnero: DataStore<Preferences> by preferencesDataStore(name = "preferencias")
 
 /**
- * Implementación DataStore de [PreferenciasRecordatorio]. Es la base de las preferencias de
- * la app: el Slice 8 agrega sus claves acá.
+ * Implementación DataStore de [PreferenciasRecordatorio] y [PreferenciasContacto]: todas las
+ * preferencias de la app viven en un solo archivo.
  *
  * La anticipación se guarda en **minutos** y no por nombre de constante; `-1` significa "sin
- * recordatorio" (DataStore no guarda `null`).
+ * recordatorio" (DataStore no guarda `null`). La plantilla de mensaje ausente significa "la
+ * plantilla por defecto"; para volver a ella se **borra** la clave.
  */
 @Singleton
 class PreferenciasDataStore @Inject constructor(
     @ApplicationContext private val context: Context,
-) : PreferenciasRecordatorio {
+) : PreferenciasRecordatorio, PreferenciasContacto {
 
     private val store: DataStore<Preferences> get() = context.preferenciasTurnero
 
@@ -58,9 +61,27 @@ class PreferenciasDataStore @Inject constructor(
         store.edit { it[CLAVE_PERMISO_PEDIDO] = true }
     }
 
+    override val plantilla: Flow<String?> = store.data
+        .map { it[CLAVE_PLANTILLA] }
+        .distinctUntilChanged()
+
+    override val prefijoPais: Flow<String> = store.data
+        .map { it[CLAVE_PREFIJO_PAIS].orEmpty() }
+        .distinctUntilChanged()
+
+    override suspend fun guardarPlantilla(plantilla: String?) {
+        store.edit { if (plantilla == null) it.remove(CLAVE_PLANTILLA) else it[CLAVE_PLANTILLA] = plantilla }
+    }
+
+    override suspend fun guardarPrefijoPais(prefijo: String) {
+        store.edit { it[CLAVE_PREFIJO_PAIS] = prefijo }
+    }
+
     private companion object {
         const val SIN_RECORDATORIO = -1L
         val CLAVE_ANTICIPACION = longPreferencesKey("recordatorio_anticipacion_min")
         val CLAVE_PERMISO_PEDIDO = booleanPreferencesKey("permiso_notificaciones_pedido")
+        val CLAVE_PLANTILLA = stringPreferencesKey("contacto_plantilla")
+        val CLAVE_PREFIJO_PAIS = stringPreferencesKey("contacto_prefijo_pais")
     }
 }

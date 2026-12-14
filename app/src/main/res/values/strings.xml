@@ -272,6 +272,26 @@
     <string name="ajustes_alarmas_activar">Permitir alarmas exactas</string>
     <string name="ajustes_error_carga">No se pudieron cargar los ajustes. Intentá de nuevo en un momento.</string>
     <string name="ajustes_error_guardar">No se pudo guardar la anticipación. Intentá de nuevo.</string>
+
+    <!-- Slice 8: contacto con el cliente -->
+    <string name="contacto_llamar">Llamar</string>
+    <string name="contacto_whatsapp">WhatsApp</string>
+    <string name="contacto_sms">SMS</string>
+    <string name="contacto_email">Email</string>
+    <string name="contacto_sin_app">No hay ninguna app en el teléfono para esta acción.</string>
+    <string name="contacto_plantilla_por_defecto">Hola {cliente}, te recuerdo tu turno de {servicio} el {fecha} a las {hora}. ¡Te espero!</string>
+    <string name="contacto_asunto_email">Tu turno de %1$s</string>
+    <string name="turnos_detalle_contactar">Contactar a %1$s</string>
+    <string name="ajustes_seccion_mensajes">Mensajes al cliente</string>
+    <string name="ajustes_plantilla_titulo">Mensaje de WhatsApp, SMS y email</string>
+    <string name="ajustes_plantilla_ayuda">Podés usar {cliente}, {servicio}, {fecha} y {hora}.</string>
+    <string name="ajustes_plantilla_restaurar">Restaurar el predeterminado</string>
+    <string name="ajustes_guardar">Guardar</string>
+    <string name="ajustes_prefijo_titulo">Código de país para WhatsApp</string>
+    <string name="ajustes_prefijo_ayuda">Se agrega a los teléfonos guardados sin +. En Argentina, para celulares: 549.</string>
+    <string name="ajustes_error_plantilla_larga">El mensaje no puede superar los 500 caracteres.</string>
+    <string name="ajustes_error_prefijo">El código de país tiene que tener solo dígitos, hasta 4.</string>
+    <string name="ajustes_error_guardar_contacto">No se pudo guardar. Intentá de nuevo.</string>
     <string name="recordatorio_titulo">Recordatorio de turno</string>
     <!-- "Turno a las 10:00 · Ana Pérez · Corte": hora, cliente, servicio. -->
     <string name="recordatorio_texto">Turno a las %1$s · %2$s · %3$s</string>

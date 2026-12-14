@@ -40,9 +40,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.turnero.app.R
+import com.turnero.app.domain.contacto.DestinosContacto
 import com.turnero.app.domain.model.Cliente
 import com.turnero.app.domain.model.EstadisticasCliente
 import com.turnero.app.domain.model.TurnoConServicio
+import com.turnero.app.ui.components.AccionesContacto
 import com.turnero.app.ui.theme.TurneroTheme
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -66,6 +68,7 @@ fun ClienteDetalleScreen(
     onEliminar: () -> Unit,
     onCreateTurno: () -> Unit = {},
     onAbrirTurno: (java.util.UUID) -> Unit = {},
+    onSinAppContacto: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val cliente = uiState.cliente
@@ -131,6 +134,8 @@ fun ClienteDetalleScreen(
 
             else -> FichaCliente(
                 cliente = cliente,
+                destinos = uiState.destinos,
+                onSinAppContacto = onSinAppContacto,
                 turnos = uiState.turnos,
                 estadisticas = uiState.estadisticas,
                 onCreateTurno = onCreateTurno,
@@ -175,6 +180,8 @@ private fun EstadoError(@StringRes mensaje: Int, contentPadding: PaddingValues) 
 @Composable
 private fun FichaCliente(
     cliente: Cliente,
+    destinos: DestinosContacto,
+    onSinAppContacto: () -> Unit,
     turnos: List<TurnoConServicio>,
     estadisticas: EstadisticasCliente?,
     onCreateTurno: () -> Unit,
@@ -203,6 +210,15 @@ private fun FichaCliente(
                 } else {
                     cliente.telefono?.let { DatoCliente(R.string.cliente_detalle_telefono, it) }
                     cliente.email?.let { DatoCliente(R.string.cliente_detalle_email, it) }
+                }
+                if (!destinos.vacio) {
+                    // Desde la ficha no hay un turno del que hablar: se abre la app sin texto.
+                    AccionesContacto(
+                        destinos = destinos,
+                        mensaje = null,
+                        asunto = null,
+                        onSinApp = onSinAppContacto,
+                    )
                 }
             }
         }

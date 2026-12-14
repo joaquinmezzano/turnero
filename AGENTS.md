@@ -150,6 +150,11 @@ core/    transversales (datetime, intent, notification)
 
 **Desde el Slice 7 el manifest declara** `POST_NOTIFICATIONS`, `USE_EXACT_ALARM`, `SCHEDULE_EXACT_ALARM` (`maxSdkVersion="32"`) y `RECEIVE_BOOT_COMPLETED`, más dos receivers en `core/notification`: `RecordatorioReceiver` (`exported="false"`) y `ReprogramarReceiver` (`exported="true"`: boot, `TIME_SET`, `TIMEZONE_CHANGED`, `MY_PACKAGE_REPLACED` y el tick diario). Los receivers acceden a Hilt por `RecordatoriosEntryPoint` y usan `goAsync()` con `finish()` en un `finally`. Las alarmas se **reconcilian** (`SincronizarRecordatoriosUseCase` → `ProgramadorRecordatorios.reconciliar`); no las programes a mano desde un use case de escritura.
 
+### Contacto (Slice 8)
+
+- Los `Intent` de contacto se arman **solo** en `core/intent/ContactIntents.kt` y se lanzan con `Context.abrirContacto()`, que atrapa `ActivityNotFoundException`. Llamar es `ACTION_DIAL`: no agregues `CALL_PHONE`.
+- Los números llegan ya normalizados por `domain/contacto/NumeroTelefono` (vía `DestinosContacto`). La plantilla por defecto vive en `strings.xml` (`contacto_plantilla_por_defecto`); DataStore guarda solo la propia (`null` = por defecto).
+
 ---
 
 ## UI (Compose)
