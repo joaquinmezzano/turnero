@@ -35,7 +35,7 @@ class FakeBloqueoRepository : BloqueoRepository {
     /** Nombres de los métodos llamados, en orden de invocación. */
     val llamadas = mutableListOf<String>()
 
-    /** Rangos `[desde, hasta)` con los que se pidió `observarDelDia`, en orden. */
+    /** Rangos `[desde, hasta)` con los que se pidió `observarEnRango`, en orden. */
     val rangos = mutableListOf<Pair<Instant, Instant>>()
 
     /** Fallos forzados, uno por operación. `null` = la operación funciona. */
@@ -79,7 +79,7 @@ class FakeBloqueoRepository : BloqueoRepository {
         consultaDelDia = nuevoCanalDelDia()
     }
 
-    override fun observarDelDia(desde: Instant, hasta: Instant): Flow<List<Bloqueo>> {
+    override fun observarEnRango(desde: Instant, hasta: Instant): Flow<List<Bloqueo>> {
         rangos += desde to hasta
         return consultaDelDia.receiveAsFlow()
             .onStart {

@@ -72,7 +72,7 @@ class TurnoRepositoryImplTest {
         assertEquals(1, contarFilas())
         // La agenda del dia sale del JOIN con `servicios` (que no filtra deletedAt): sin la
         // fila de servicio el turno no apareceria, aunque este insertado.
-        val delDia = repositorio.observarDelDia(inicioDelDia(), finDelDia()).first()
+        val delDia = repositorio.observarEnRango(inicioDelDia(), finDelDia()).first()
         assertEquals(listOf(nuevo.id), delDia.map { it.turno.id })
         assertEquals("Corte", delDia.single().servicioNombre)
     }
@@ -365,7 +365,7 @@ class TurnoRepositoryImplTest {
         assertTrue(resultado.isSuccess)
         assertEquals("La fila no se destruye: habilita el sync futuro", 1, contarFilas())
         assertEquals(1, contarFilasEliminadas())
-        assertTrue(repositorio.observarDelDia(inicioDelDia(), finDelDia()).first().isEmpty())
+        assertTrue(repositorio.observarEnRango(inicioDelDia(), finDelDia()).first().isEmpty())
     }
 
     /**

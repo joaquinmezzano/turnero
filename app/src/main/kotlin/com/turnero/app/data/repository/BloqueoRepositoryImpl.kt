@@ -34,7 +34,7 @@ class BloqueoRepositoryImpl @Inject constructor(
     private val db: TurneroDatabase,
 ) : BloqueoRepository {
 
-    override fun observarDelDia(desde: Instant, hasta: Instant): Flow<List<Bloqueo>> =
+    override fun observarEnRango(desde: Instant, hasta: Instant): Flow<List<Bloqueo>> =
         dao.observarDelDia(desde, hasta).map { filas -> filas.map { it.toDomain() } }
 
     override suspend fun obtenerPorId(id: UUID): Result<Bloqueo?> = capturandoErrores {

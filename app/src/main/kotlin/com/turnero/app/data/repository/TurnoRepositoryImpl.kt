@@ -44,7 +44,7 @@ class TurnoRepositoryImpl @Inject constructor(
     private val db: TurneroDatabase,
 ) : TurnoRepository {
 
-    override fun observarDelDia(desde: Instant, hasta: Instant): Flow<List<TurnoConServicio>> =
+    override fun observarEnRango(desde: Instant, hasta: Instant): Flow<List<TurnoConServicio>> =
         dao.observarDelDiaConServicio(desde, hasta).map { filas -> filas.map { it.toDomain() } }
 
     override fun observarDeCliente(clienteId: UUID): Flow<List<TurnoConServicio>> =

@@ -24,6 +24,6 @@ class ObtenerAgendaDiaUseCase @Inject constructor(
         val zona = zonaHoraria.zona()
         val desde: Instant = fecha.atStartOfDay(zona).toInstant()
         val hasta: Instant = fecha.plusDays(1).atStartOfDay(zona).toInstant()
-        return turnos.observarDelDia(desde, hasta)
+        return turnos.observarEnRango(desde, hasta)
     }
 }
