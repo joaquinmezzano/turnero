@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Turnero</string>
-    <string name="agenda_title">Agenda</string>
-    <string name="agenda_empty_title">Sin turnos para este día</string>
-    <string name="agenda_empty_body">Tocá + para agregar el primer turno.</string>
 
     <!-- Barra inferior. -->
     <string name="nav_turnos">Turnos</string>
@@ -112,7 +109,6 @@
     <!-- Servicio y estado en la segunda línea del chip: con dos turnos en la misma
          hora es lo único que distingue uno del otro. -->
     <string name="turnos_turno_servicio_estado">%1$s · %2$s</string>
-    <string name="turnos_celda_libre_desc">Crear turno a las %1$s</string>
     <string name="turnos_celda_ocupada_desc">Ver turno de %1$s, %2$s</string>
     <string name="turnos_detalle_titulo">Turno</string>
     <string name="turnos_detalle_volver_desc">Volver a turnos</string>
@@ -135,14 +131,43 @@
     <string name="turnos_editor_seleccionar_cliente">Elegí un cliente</string>
     <string name="turnos_editor_seleccionar_servicio">Elegí un servicio</string>
 
+    <!-- Bloqueos -->
+    <string name="turnos_celda_libre_menu_desc">Opciones para las %1$s</string>
+    <string name="turnos_celda_crear_turno">Crear turno</string>
+    <string name="turnos_celda_bloquear">Bloquear horario</string>
+    <string name="turnos_bloqueado">Bloqueado</string>
+    <string name="turnos_bloqueo_editar_desc">Editar el bloqueo de %1$s %2$s a %3$s %4$s</string>
+    <string name="turnos_fab_desc">Crear un turno en la próxima hora libre</string>
+    <string name="bloqueo_dialogo_nuevo">Bloquear horario</string>
+    <string name="bloqueo_dialogo_editar">Editar bloqueo</string>
+    <string name="bloqueo_inicio">Inicio</string>
+    <string name="bloqueo_fin">Fin</string>
+    <string name="bloqueo_hora">Hora</string>
+    <string name="bloqueo_todo_el_dia">Todo el día</string>
+    <string name="bloqueo_motivo">Motivo</string>
+    <string name="bloqueo_motivo_ayuda">Opcional. Se muestra en la agenda.</string>
+    <string name="bloqueo_borrar_titulo">¿Eliminar este bloqueo?</string>
+    <string name="bloqueo_borrar_cuerpo">Se va a liberar el horario bloqueado.</string>
+    <string name="bloqueo_fecha_inicio_desc">Elegir la fecha de inicio</string>
+    <string name="bloqueo_fecha_fin_desc">Elegir la fecha de fin</string>
+    <string name="accion_aceptar">Aceptar</string>
+    <string name="accion_guardar">Guardar</string>
+    <string name="accion_cancelar">Cancelar</string>
+    <string name="accion_eliminar">Eliminar</string>
+
     <!-- Errores de turno -->
     <string name="error_turno_sin_servicio">Ese servicio ya no existe</string>
     <string name="error_turno_sin_cliente">Ese cliente ya no existe</string>
     <string name="error_turno_solapamiento">Ese horario ya está ocupado</string>
+    <string name="error_turno_horario_bloqueado">Ese horario está bloqueado</string>
     <string name="error_turno_en_el_pasado">No se puede agendar en el pasado</string>
     <string name="error_turno_fuera_de_ventana">El horario tiene que estar entre las 08:00 y las 22:00</string>
     <string name="error_turno_transicion_invalida">Esa acción ya no se puede hacer</string>
     <string name="error_turno_no_existe">Ese turno ya no existe</string>
+    <string name="error_bloqueo_fin_antes_de_inicio">La hora de fin tiene que ser posterior a la de inicio</string>
+    <string name="error_bloqueo_solapa_con_turno">Ese rango se superpone con un turno</string>
+    <string name="error_bloqueo_solapa_con_bloqueo">Ese rango se superpone con otro bloqueo</string>
+    <string name="error_bloqueo_no_existe">Ese bloqueo ya no existe</string>
 
     <!-- Ficha del cliente: estadisticas e historial -->
     <string name="cliente_estadisticas_titulo">Estadísticas</string>

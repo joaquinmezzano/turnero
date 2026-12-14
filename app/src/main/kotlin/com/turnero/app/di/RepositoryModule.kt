@@ -1,8 +1,10 @@
 package com.turnero.app.di
 
+import com.turnero.app.data.repository.BloqueoRepositoryImpl
 import com.turnero.app.data.repository.ClienteRepositoryImpl
 import com.turnero.app.data.repository.ServicioRepositoryImpl
 import com.turnero.app.data.repository.TurnoRepositoryImpl
+import com.turnero.app.domain.repository.BloqueoRepository
 import com.turnero.app.domain.repository.ClienteRepository
 import com.turnero.app.domain.repository.ServicioRepository
 import com.turnero.app.domain.repository.TurnoRepository
@@ -31,4 +33,8 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindTurnoRepository(impl: TurnoRepositoryImpl): TurnoRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindBloqueoRepository(impl: BloqueoRepositoryImpl): BloqueoRepository
 }

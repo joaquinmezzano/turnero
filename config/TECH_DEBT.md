@@ -77,7 +77,12 @@ antes de que un error pueda llegar.
 **Disparador.** El primer flujo que deje un diálogo abierto mientras se dispara una
 escritura. El Slice 3 (turnos) es el candidato: guardar un turno y volver atrás.
 
-**Cómo se arregla.** Mover el `SnackbarHost` a un `Box` raíz por encima de los diálogos.
+**Cómo se arregla.** ~~Mover el `SnackbarHost` a un `Box` raíz por encima de los
+diálogos.~~ **No alcanza** (comprobado en el Slice 4): un `AlertDialog` vive en su propia
+ventana y tapa cualquier snackbar de la pantalla, esté donde esté en el árbol. El patrón que
+funciona es el del Slice 4: el error de escritura se muestra **inline en el diálogo**, que no
+se cierra ante un error, con el estado del diálogo en el ViewModel. `TurnosScreen` ya no tiene
+snackbar; `ServiciosRoute` sigue con el problema.
 
 ---
 
@@ -505,3 +510,81 @@ el profesional atiende distinto ese día.
 del Slice 3 es una lista de horas agendables, no una agenda con huecos.
 
 **Disparador.** Slice 6: las filas de la grilla pasan a derivarse del horario del día.
+
+---
+
+## Slice 4 — Agenda día y bloqueos
+
+Las cinco deudas de la §8 de `docs/superpowers/specs/2026-10-28-slice-4-agenda-dia-design.md`.
+
+### Bloqueos anclados a la hora
+
+**Qué.** Un bloqueo empieza y termina en hora en punto, igual que los turnos. No se puede
+bloquear de 13:30 a 14:15.
+
+**Por qué se puede postergar.** La grilla entera es de una fila por hora; un bloqueo con
+minutos necesita la misma granularidad que los turnos para tener sentido.
+
+**Disparador.** Un caso de uso real con franjas parciales, o que los turnos admitan minutos.
+
+---
+
+### Bloqueos no recurrentes
+
+**Qué.** Cada bloqueo es un rango único. "Todos los lunes de 13 a 14" se carga a mano, uno
+por uno.
+
+**Por qué se puede postergar.** El Slice 6 trae `HorarioAtencion` por día de semana, que
+cubre lo recurrente más común (no atender ciertos días u horas).
+
+**Disparador.** Un usuario con un bloqueo semanal repetido que no se resuelva con el horario
+de atención.
+
+---
+
+### El FAB no recalcula la hora sugerida con el reloj en vivo
+
+**Qué.** `proximaHoraLibre` se calcula cuando cambia la agenda o el día, no cuando pasa el
+tiempo. Con la pantalla abierta de 09:55 a 10:05, el FAB sigue sugiriendo las 09:00.
+
+**Por qué se puede postergar.** El editor de turno valida igual el horario. El peor caso es
+una sugerencia vieja, no un turno inválido.
+
+**Disparador.** Quejas de sugerencias en el pasado, o el Slice 7 (que ya va a necesitar un
+"tick" de reloj para recordatorios).
+
+---
+
+### `idx_bloqueos_vivos_inicio` no es parcial
+
+**Qué.** Mismo caso que `idx_turnos_vivos_inicio` (ver Slice 3+): `@Index` de Room no admite
+`WHERE deletedAt IS NULL`, así que el índice incluye filas borradas.
+
+**Por qué se puede postergar.** La query filtra `deletedAt IS NULL` igual; solo se paga en
+tamaño. Una agenda tiene pocos bloqueos.
+
+**Disparador.** El mismo que el de turnos. Arreglarlos juntos.
+
+---
+
+### "Hueco" sigue siendo celda libre de la ventana fija
+
+**Qué.** La grilla y la próxima hora libre consideran libre cualquier hora de 08:00 a 22:00
+sin turno ni bloqueo. No hay horario de atención real.
+
+**Disparador.** Slice 6: `HorarioAtencion` y `ObtenerHuecosDisponiblesUseCase`.
+
+---
+
+### El diálogo de bloqueo no sobrevive a la muerte del proceso
+
+**Qué.** El estado del diálogo (`TurnosUiState.dialogo`) vive en el ViewModel y sobrevive a
+la rotación, y los campos del formulario usan `rememberSaveable`. Pero el *qué diálogo está
+abierto* no va al `SavedStateHandle`: si el sistema mata el proceso con el diálogo abierto,
+al volver la agenda aparece sin él.
+
+**Por qué se puede postergar.** Es un formulario de cinco campos; perderlo tras una muerte de
+proceso es una molestia, no una pérdida de datos.
+
+**Disparador.** Formularios más largos en la agenda, o reportes de usuarios.
+
