@@ -77,14 +77,16 @@ class BloqueoDaoTest {
 
     @Test
     fun unBloqueoQueTerminaEnElLimiteInferiorNoAparece() = runTest {
-        // [06:00, 08:00) contra [08:00, 24:00): se tocan pero no se solapan.
+        // [06:00, 08:00) contra [08:00, 24:00): se tocan pero no se solapan. El rango de la
+        // consulta arranca a las 08:00 a proposito: con `inicioDelDia()` (00:00) el bloqueo
+        // si cae adentro y el test no probaria el limite semiabierto.
         val anterior = entidadBloqueo(
             inicio = instanteDeTurno(6),
             fin = instanteDeTurno(8),
         )
         dao.insertar(anterior)
 
-        val delDia = dao.observarDelDia(inicioDelDia(), instanteDeTurno(0, dia = 17)).first()
+        val delDia = dao.observarDelDia(instanteDeTurno(8), instanteDeTurno(0, dia = 17)).first()
 
         assertTrue(delDia.isEmpty())
     }
