@@ -588,3 +588,45 @@ proceso es una molestia, no una pérdida de datos.
 
 **Disparador.** Formularios más largos en la agenda, o reportes de usuarios.
 
+---
+
+## Slice 5 — Agenda semana y mes
+
+Las tres deudas de la §8 de `docs/superpowers/specs/2026-12-14-slice-5-agenda-semana-mes-design.md`.
+
+### El resumen recalcula el período entero ante cualquier cambio
+
+**Qué.** `ObtenerOcupacionUseCase` vuelve a correr `calcularOcupacion` sobre todos los días
+del período cada vez que cambia un turno o un bloqueo del rango, aunque el cambio toque un
+solo día.
+
+**Por qué se puede postergar.** Un mes típico tiene decenas o pocos cientos de turnos; el
+cálculo es lineal y en memoria, muy por debajo de un frame.
+
+**Disparador.** El mes pasa de unos cientos de turnos.
+
+---
+
+### El flujo de turnos del resumen trae el `JOIN` con servicios sin usarlo
+
+**Qué.** El resumen reutiliza `TurnoRepository.observarEnRango`, que resuelve nombre y color
+del servicio con un `JOIN` que el resumen descarta.
+
+**Por qué se puede postergar.** Es una sola suscripción, y a cambio el resumen ve exactamente
+los mismos turnos que la grilla del día (incluida la limitación del `INNER JOIN`).
+
+**Disparador.** El mismo que el anterior; ahí conviene una query sin `JOIN`.
+
+---
+
+### La vista elegida no sobrevive a la muerte del proceso
+
+**Qué.** `vista`, `vistaOrigen` y la fecha ancla viven en `TurnosViewModel` y sobreviven a la
+rotación, pero no van al `SavedStateHandle`: tras una muerte de proceso la agenda vuelve a
+Día, en la fecha de hoy.
+
+**Por qué se puede postergar.** Volver a elegir la vista es un toque; no se pierde ningún
+dato.
+
+**Disparador.** Reportes de usuarios.
+

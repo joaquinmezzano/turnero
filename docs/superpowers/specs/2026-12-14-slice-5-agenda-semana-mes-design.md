@@ -1,6 +1,6 @@
 # Slice 5 — Agenda semana y mes: diseño
 
-Estado: aprobado. Implementación pendiente.
+Estado: implementado (rama `slice-5`).
 Fecha: 2026-12-14.
 
 Este slice suma a la agenda del día dos vistas **de resumen**: semana y mes. No son agendas
@@ -257,3 +257,29 @@ y `strings.xml`.
 | El resumen recalcula el período entero ante cualquier cambio de un turno o bloqueo del rango | El mes pasa de unos cientos de turnos |
 | El flujo de turnos del resumen trae el `JOIN` con servicios sin usarlo | Ídem; ahí conviene una query sin `JOIN` |
 | La vista elegida no sobrevive a la muerte del proceso (no va al `SavedStateHandle`) | Reportes de usuarios |
+
+---
+
+## 9. Decisiones de implementación
+
+Ambigüedades de la spec resueltas al implementar, siempre por la opción más simple que
+respeta `AGENTS.md`.
+
+| Tema | Decisión |
+|---|---|
+| Qué turnos cuentan en un día | Solo los que **arrancan** ese día local, para `turnos` y para `horasOcupadas`. Es el mismo conjunto que consulta la grilla del día (por `inicio`), así un turno de 22:00 largo no tapa filas del día siguiente en el resumen sin taparlas en la grilla |
+| `VentanaAtencion` en `TurnosViewModel` | No se inyecta: el ViewModel usa `VENTANA_POR_DEFECTO` (de ahí salen `HORA_INICIO`, `HORA_FIN` y `TOTAL_FILAS`). La grilla es de 15 filas fijas hasta el Slice 6, y un décimo parámetro de constructor rompe el umbral de detekt. `ObtenerOcupacionUseCase` sí la recibe por constructor |
+| Cantidad de filas | `VentanaAtencion.totalFilas()` en `domain` (`hasta - desde + 1`) |
+| "Hoy" en la UI | `TurnosUiState.hoy`, calculado en el ViewModel con `ClockProvider` y la zona inyectada en cada carga. La UI no llama a `LocalDate.now()` |
+| Denominador "de 15 horas" | `TurnosUiState.horasVentana`, que llena el ViewModel desde la ventana; la UI no hardcodea el 15 |
+| Período y desplazamiento | Funciones puras `periodoDe(vista, fecha)` y `desplazar(vista, fecha, pasos)` en `ui/screens/turnos/VistaAgenda.kt` |
+| Flechas en un día abierto desde un resumen | Conservan `vistaOrigen`: "atrás" vuelve al resumen que contiene el día visible, aunque se haya movido con las flechas |
+| `cambiarVista` a la vista activa | Sin origen pendiente es un no-op (no recarga) |
+| Contenido al cambiar de vista | Se limpia el de la vista anterior (`turnos`/`bloqueos`/`proximaHoraLibre`/`dialogo` al ir a un resumen; `resumen` al ir a Día). Moverse dentro de la misma vista no limpia: la pantalla muestra el indicador de carga |
+| Título de semana que cruza de mes | `d MMM – d MMM yyyy` aunque cruce de año (como el ejemplo `29 dic – 4 ene 2027`). Patrones con `DateTimeFormatter.ofPattern(..., Locale.getDefault())`; el mes, con `LLLL yyyy` (forma standalone) |
+| Fecha hablada | `"%1$s %2$d de %3$s"` en `strings.xml`, con día y mes de `getDisplayName(TextStyle.FULL, Locale.getDefault())`. El "de" queda traducible |
+| "Sin turnos" | String aparte: en español los plurales no tienen categoría `zero`. El `plurals` declara `one`, `many` y `other` |
+| Colores del mes | Los niveles son `primary` con alfa compuesto sobre `surface`. Texto `onSurface` en Libre, Baja y Media, y `onPrimary` en Llena. Los rangos viven en `nivelOcupacion(horas)`, pura y testeada |
+| Ícono de bloqueo en la semana | Decorativo (`contentDescription = null`): el nodo del día ya dice "con bloqueo" |
+| Encabezado de iniciales del mes | Fuera del árbol de accesibilidad: cada celda ya dice el nombre del día |
+| Fakes | `FakeTurnoRepository` gana `rangos`, como el de bloqueos. Los helpers `emitirDelDia` conservan el nombre: son API de test, no del repositorio |
