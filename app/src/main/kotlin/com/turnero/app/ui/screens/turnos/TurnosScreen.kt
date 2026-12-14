@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +60,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.turnero.app.core.notification.notificacionesPermitidas
+import com.turnero.app.core.notification.requierePermisoNotificaciones
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.turnero.app.R
 import com.turnero.app.domain.model.EstadoTurno
@@ -73,12 +80,16 @@ import java.util.UUID
 fun TurnosRoute(
     onAbrirServicios: () -> Unit,
     onAbrirHorarios: () -> Unit,
+    onAbrirAjustes: () -> Unit,
     onAbrirTurnoDetalle: (UUID) -> Unit,
     onCrearTurno: (LocalDate, LocalTime) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TurnosViewModel = hiltViewModel(),
+    permisoViewModel: PermisoNotificacionesViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    PedirPermisoNotificacionesUnaVez(permisoViewModel)
 
     // "Atrás" desde un día abierto desde el resumen vuelve a la semana o al mes de origen,
     // en vez de salir de la pantalla.
@@ -94,6 +105,7 @@ fun TurnosRoute(
         onAbrirDia = { viewModel.abrirDia(it) },
         onAbrirServicios = onAbrirServicios,
         onAbrirHorarios = onAbrirHorarios,
+        onAbrirAjustes = onAbrirAjustes,
         onAbrirTurnoDetalle = onAbrirTurnoDetalle,
         onCrearTurno = onCrearTurno,
         onBloquearHora = { viewModel.abrirNuevoBloqueo(it) },
@@ -141,6 +153,7 @@ fun TurnosScreen(
     onAbrirDia: (LocalDate) -> Unit,
     onAbrirServicios: () -> Unit,
     onAbrirHorarios: () -> Unit,
+    onAbrirAjustes: () -> Unit,
     onAbrirTurnoDetalle: (UUID) -> Unit,
     onCrearTurno: (LocalDate, LocalTime) -> Unit,
     onBloquearHora: (LocalTime) -> Unit,
@@ -158,6 +171,7 @@ fun TurnosScreen(
                     onPeriodoSiguiente = onPeriodoSiguiente,
                     onAbrirServicios = onAbrirServicios,
                     onAbrirHorarios = onAbrirHorarios,
+                    onAbrirAjustes = onAbrirAjustes,
                 )
                 SelectorVista(vista = uiState.vista, onCambiarVista = onCambiarVista)
             }
@@ -221,6 +235,26 @@ fun TurnosScreen(
     }
 }
 
+/**
+ * Pide `POST_NOTIFICATIONS` la primera vez que se entra a la agenda (API 33+), para que los
+ * recordatorios funcionen sin que el usuario tenga que encontrar Ajustes. Se marca como
+ * pedido **antes** de lanzar: si el usuario descarta el diálogo, no se insiste.
+ */
+@Composable
+private fun PedirPermisoNotificacionesUnaVez(permisoViewModel: PermisoNotificacionesViewModel) {
+    val debePedir by permisoViewModel.debePedir.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val pedirPermiso = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(debePedir) {
+        if (debePedir && requierePermisoNotificaciones()) {
+            permisoViewModel.marcarPedido()
+            if (!context.notificacionesPermitidas()) {
+                pedirPermiso.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BarraSuperior(
@@ -229,6 +263,7 @@ private fun BarraSuperior(
     onPeriodoSiguiente: () -> Unit,
     onAbrirServicios: () -> Unit,
     onAbrirHorarios: () -> Unit,
+    onAbrirAjustes: () -> Unit,
 ) {
     var menuAbierto by remember { mutableStateOf(false) }
     val (anteriorDesc, siguienteDesc) = when (uiState.vista) {
@@ -273,6 +308,13 @@ private fun BarraSuperior(
                         onClick = {
                             menuAbierto = false
                             onAbrirHorarios()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(text = stringResource(R.string.turnos_menu_ajustes)) },
+                        onClick = {
+                            menuAbierto = false
+                            onAbrirAjustes()
                         },
                     )
                 }

@@ -250,4 +250,33 @@
     <string name="turnos_hora_fuera_de_horario">%1$s · fuera de horario</string>
     <string name="turnos_resumen_dia_desc_cerrado">%1$s, %2$s, cerrado</string>
     <string name="turnos_editor_dia_cerrado">Ese día está cerrado</string>
+
+    <!-- Slice 7: recordatorios y Ajustes -->
+    <string name="turnos_menu_ajustes">Ajustes</string>
+    <string name="ajustes_titulo">Ajustes</string>
+    <string name="ajustes_volver_desc">Volver a turnos</string>
+    <string name="ajustes_seccion_recordatorios">Recordatorios</string>
+    <string name="ajustes_anticipacion_titulo">Avisarme antes de cada turno</string>
+    <string name="anticipacion_sin_recordatorio">Sin recordatorio</string>
+    <string name="anticipacion_15_min">15 minutos antes</string>
+    <string name="anticipacion_30_min">30 minutos antes</string>
+    <string name="anticipacion_1_hora">1 hora antes</string>
+    <string name="anticipacion_2_horas">2 horas antes</string>
+    <string name="ajustes_notificaciones_titulo">Notificaciones</string>
+    <string name="ajustes_notificaciones_activas">Las notificaciones están activadas.</string>
+    <string name="ajustes_notificaciones_inactivas">Las notificaciones están desactivadas: no vas a recibir los recordatorios.</string>
+    <string name="ajustes_notificaciones_activar">Abrir configuración</string>
+    <string name="ajustes_alarmas_titulo">Alarmas exactas</string>
+    <string name="ajustes_alarmas_activas">Los recordatorios llegan a la hora justa.</string>
+    <string name="ajustes_alarmas_inactivas">Sin permiso de alarmas exactas, el aviso puede llegar con unos minutos de demora.</string>
+    <string name="ajustes_alarmas_activar">Permitir alarmas exactas</string>
+    <string name="ajustes_error_carga">No se pudieron cargar los ajustes. Intentá de nuevo en un momento.</string>
+    <string name="ajustes_error_guardar">No se pudo guardar la anticipación. Intentá de nuevo.</string>
+    <string name="recordatorio_titulo">Recordatorio de turno</string>
+    <!-- "Turno a las 10:00 · Ana Pérez · Corte": hora, cliente, servicio. -->
+    <string name="recordatorio_texto">Turno a las %1$s · %2$s · %3$s</string>
+    <string name="canal_recordatorios_nombre">Recordatorios de turnos</string>
+    <string name="canal_recordatorios_descripcion">Aviso antes de cada turno agendado.</string>
+    <string name="canal_sistema_nombre">Avisos de la app</string>
+    <string name="canal_sistema_descripcion">Avisos generales de Turnero.</string>
 </resources>
