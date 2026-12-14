@@ -683,3 +683,55 @@ la agenda del día y en el conteo del resumen.
 
 **Disparador.** Primer reporte de un turno "perdido" fuera de horario.
 
+---
+
+## Slice 7 — Recordatorios
+
+Las cuatro deudas de la §6 de `docs/superpowers/specs/2026-12-14-slice-7-recordatorios-design.md`.
+
+### Sin recordatorio al cliente
+
+**Qué.** El recordatorio llega solo al profesional. No se envía SMS ni WhatsApp automático al
+cliente.
+
+**Por qué se puede postergar.** La app es mono-usuario y offline; el envío automático requiere
+backend o el permiso `SEND_SMS`, ambos fuera del MVP.
+
+**Disparador.** Fuera del MVP: decisión de agregar backend, o pedido explícito de usuarios.
+
+---
+
+### Anticipación global, no por turno
+
+**Qué.** La anticipación del recordatorio es una sola para todos los turnos (Ajustes).
+
+**Por qué se puede postergar.** Cubre el caso común; el modelo de reconciliación permite
+agregar un override por turno sin cambiar el programador.
+
+**Disparador.** Pedido de usuarios.
+
+---
+
+### El horizonte de 30 días depende del tick inexacto
+
+**Qué.** Solo se programan los turnos de los próximos 30 días. Si la app nunca se abre y no hay
+reinicio, los turnos más lejanos entran a la ventana solo cuando corre el tick diario
+(`setInexactRepeating`).
+
+**Por qué se puede postergar.** El tick no necesita permiso y en la mayoría de los equipos
+corre; abrir la app o reiniciar también sincroniza.
+
+**Disparador.** El tick falla en algún OEM agresivo con el ahorro de batería.
+
+---
+
+### Sin test end-to-end de la notificación disparada
+
+**Qué.** Los tests cubren el cálculo, la reconciliación, el DAO y el programador contra el
+`AlarmManager` real, pero no que la notificación aparezca y abra el detalle.
+
+**Por qué se puede postergar.** Las piezas están cubiertas por separado y el receptor es
+delgado (relee el turno y publica).
+
+**Disparador.** Infraestructura de UI Automator en CI.
+

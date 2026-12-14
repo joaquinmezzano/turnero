@@ -109,6 +109,7 @@ core/    transversales (datetime, intent, notification)
 2. Los **ViewModel invocan UseCases, nunca repositorios**.
 3. `data` implementa las interfaces de `domain`; el binding va en `di/`.
 4. `core` es usable desde cualquier capa.
+5. `core/notification` y `core/intent` son las únicas partes de `core` que importan Android; `domain` no puede usarlas. Las interfaces que necesita `domain` (p. ej. `ProgramadorRecordatorios`) se declaran en `domain/` y se implementan ahí, con el binding en `di/`.
 
 **Nombres de archivos en español, código en inglés.** Los use cases usan verbos: `CrearTurnoUseCase`, `ObtenerAgendaDiaUseCase`. Esto no es negociable: la capitalización CUDAtyle española (`AgendaDiaUseCase`) y la lowercase (`.kt` = snake_case) conviven y hay que respetarlas.
 
@@ -147,7 +148,7 @@ core/    transversales (datetime, intent, notification)
 - También hay que manejar `ACTION_TIME_CHANGED` y `ACTION_TIMEZONE_CHANGED`.
 - Los canales de notificación se crean en `TurneroApp.onCreate()`.
 
-**El manifest todavía NO declara permisos de notificación** (se agregan en el slice de recordatorios). No los des por existentes.
+**Desde el Slice 7 el manifest declara** `POST_NOTIFICATIONS`, `USE_EXACT_ALARM`, `SCHEDULE_EXACT_ALARM` (`maxSdkVersion="32"`) y `RECEIVE_BOOT_COMPLETED`, más dos receivers en `core/notification`: `RecordatorioReceiver` (`exported="false"`) y `ReprogramarReceiver` (`exported="true"`: boot, `TIME_SET`, `TIMEZONE_CHANGED`, `MY_PACKAGE_REPLACED` y el tick diario). Los receivers acceden a Hilt por `RecordatoriosEntryPoint` y usan `goAsync()` con `finish()` en un `finally`. Las alarmas se **reconcilian** (`SincronizarRecordatoriosUseCase` → `ProgramadorRecordatorios.reconciliar`); no las programes a mano desde un use case de escritura.
 
 ---
 

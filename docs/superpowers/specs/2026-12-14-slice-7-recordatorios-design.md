@@ -1,6 +1,6 @@
 # Slice 7 — Recordatorios: diseño
 
-Estado: aprobado. Implementación pendiente.
+Estado: implementado (rama `slice-7`).
 Fecha: 2026-12-14.
 
 Notificación local al profesional antes de cada turno. Usa `AlarmManager`, con un fallback
@@ -135,3 +135,30 @@ recordatorios (está en `README.md`).
 | Anticipación por turno (no global) | Pedido de usuarios |
 | Si la app nunca se abre y no hay reboot, el horizonte de 30 días depende del tick inexacto | El tick falla en algún OEM agresivo con el ahorro de batería |
 | Sin test end-to-end de la notificación disparada | Infraestructura de UI Automator en CI |
+
+---
+
+## 7. Decisiones de implementación
+
+Lo que la spec dejaba abierto y cómo se resolvió, eligiendo lo más simple que respeta
+`AGENTS.md`.
+
+| Tema | Decisión |
+|---|---|
+| Estados a recordar | `ESTADOS_A_RECORDAR = {PENDIENTE, CONFIRMADO}` en `domain/recordatorio`. **No** se reusa `ESTADOS_QUE_BLOQUEAN`, que incluye `ATENDIDO`. El DAO recibe los nombres por parámetro, como `obtenerQueSolapan` |
+| Query | `TurnoDao.observarDesde(desde, hasta, estados)` y `obtenerParaRecordatorio(id)`, con `INNER JOIN` a servicios y clientes. Filtran `turnos.deletedAt IS NULL`; **no** filtran el `deletedAt` del cliente ni del servicio (misma excepción documentada que `observarDelDiaConServicio`: la baja de un cliente no toca sus turnos). Proyección `TurnoRecordatorioFila` → modelo de dominio `TurnoParaRecordatorio`. Sin cambio de schema |
+| Ventana del coordinador | La query del flujo continuo trae `[ahora, ahora + 60 días)` fijado al suscribirse, y `CalcularRecordatoriosUseCase` recorta a 30 días con el `ahora` de cada emisión. Así un proceso de larga vida no pierde turnos que entran a la ventana |
+| Receivers y Hilt | `EntryPoint` (`RecordatoriosEntryPoint`) en vez de `@AndroidEntryPoint`: no depende de que la transformación de bytecode inyecte el `super.onReceive` abstracto |
+| Scope de aplicación | `@AplicacionScope` (`core/coroutines`), provisto en `di/CoroutinesModule` con `SupervisorJob + Dispatchers.Default` y un `CoroutineExceptionHandler` que loguea con Timber |
+| Fallos de sincronización | El coordinador reintenta 3 veces con espera creciente (`retryWhen`) y después loguea y se detiene; el próximo arranque o el tick vuelven a sincronizar. Nunca tumba la app |
+| Concurrencia | `AlarmProgramadorRecordatorios` es `@Singleton` y serializa `reconciliar` con un `Mutex` (coordinador y broadcasts pueden coincidir) |
+| Tick diario | `setInexactRepeating(ELAPSED_REALTIME, 1 día)`. Solo se programa si no existe (chequeo con `FLAG_NO_CREATE`), para que abrir la app no lo corra hacia adelante. Se reprograma en `BOOT_COMPLETED` y `MY_PACKAGE_REPLACED` |
+| Exacta vs. fallback | Además del chequeo `canScheduleExactAlarms()`, un `SecurityException` en `setExactAndAllowWhileIdle` (revocado entre el chequeo y la llamada) cae al inexacto |
+| Notificación | `NotificadorRecordatorio` usa el intent de lanzamiento del paquete (no `MainActivity::class`) para que `core` no dependa de la actividad. Id de notificación = `turnoId.hashCode()`. Ícono vectorial `ic_notificacion` |
+| Navegación desde la notificación | `MainActivity` lee el extra en `onCreate` (solo si `savedInstanceState == null`, para no duplicar tras una rotación) y en `onNewIntent`; `TurneroNavGraph` navega a `TurnoDetalle` con un `LaunchedEffect` ubicado después del `NavHost` |
+| Pedido de `POST_NOTIFICATIONS` en la agenda | `PermisoNotificacionesViewModel` aparte de `TurnosViewModel` (no se agranda su constructor). Se marca como pedido **antes** de lanzar el diálogo; en API < 33 no se pide ni se marca |
+| Ajustes y permisos | La pantalla relee los permisos en cada `ON_RESUME` y los informa al ViewModel. "Abrir configuración": en API 33+ lanza el pedido runtime y, si sigue sin permiso (denegado definitivo o notificaciones apagadas), abre la configuración de notificaciones de la app. La sección de alarmas exactas solo se muestra en API 31+ |
+| Use cases extra | `ObtenerAnticipacionRecordatorioUseCase`, `GuardarAnticipacionRecordatorioUseCase`, `DebePedirPermisoNotificacionesUseCase`, `MarcarPermisoNotificacionesPedidoUseCase` y `ObtenerTurnoARecordarUseCase` (la relectura al disparar), todos en `domain/recordatorio` |
+| Persistencia de la anticipación | DataStore, clave `recordatorio_anticipacion_min` en minutos; `-1` = sin recordatorio (DataStore no guarda `null`) |
+| Dependencias | Ninguna nueva. Sin WorkManager |
+
